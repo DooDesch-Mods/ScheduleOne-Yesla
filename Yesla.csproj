@@ -17,6 +17,9 @@
        released version and cannot drift out of it. MUST come after the Workspace Remove so CI keeps the file. -->
   <Import Project="$(MSBuildThisFileDirectory)../Workspace/build/ModVersion.props" Condition="Exists('$(MSBuildThisFileDirectory)../Workspace/build/ModVersion.props')" />
   <Import Project="$(MSBuildThisFileDirectory)Workspace/build/ModVersion.props" Condition="Exists('$(MSBuildThisFileDirectory)Workspace/build/ModVersion.props')" />
+  <!-- Linked GameCompat source: one DLL for game 0.4.7 and 0.4.8. MUST come after the Workspace Remove. -->
+  <Import Project="$(MSBuildThisFileDirectory)../Workspace/build/GameCompat.props" Condition="Exists('$(MSBuildThisFileDirectory)../Workspace/build/GameCompat.props')" />
+  <Import Project="$(MSBuildThisFileDirectory)Workspace/build/GameCompat.props" Condition="Exists('$(MSBuildThisFileDirectory)Workspace/build/GameCompat.props')" />
   <!-- Where a build is allowed to install: the test copy by default, and never a real game installation
        without saying so out loud. See Workspace/build/Deploy.props. -->
   <Import Project="$(MSBuildThisFileDirectory)../Workspace/build/Deploy.props" Condition="Exists('$(MSBuildThisFileDirectory)../Workspace/build/Deploy.props')" />
@@ -173,6 +176,13 @@
     <!-- PNG in and out: the map picture for the phone app and the compass icon. -->
     <Reference Include="UnityEngine.ImageConversionModule">
       <HintPath>$(GameManagedPath)/UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Only the 0.4.8 reference set ships Unity.Localization. Its LocalizedString appears in overloads of game methods
+         the code calls (InteractableObject.SetMessage), so the compiler needs the assembly to resolve them. The 0.4.7
+         set has no such file and the reference drops out. -->
+    <Reference Include="Unity.Localization" Condition="Exists('$(GameManagedPath)/Unity.Localization.dll')">
+      <HintPath>$(GameManagedPath)/Unity.Localization.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <!-- Raw key state for the player's in-car keys; the game's input map has no free action for them. -->

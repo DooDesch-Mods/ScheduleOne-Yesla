@@ -1,4 +1,5 @@
 using System;
+using DooDesch.Compat;
 using HarmonyLib;
 using Il2CppScheduleOne.Dialogue;
 using Il2CppScheduleOne.NPCs.CharacterClasses;
@@ -30,6 +31,15 @@ namespace Yesla.Vehicle
                 var salesman = __instance.TryCast<DialogueHandler_VehicleSalesman>();
                 if (salesman == null || existingChoices == null) return;
 
+                if (GameCompat.Is048)
+                {
+                    // 0.4.8 builds the vehicle choices itself, one per entry in Jeremy's listings, right after this
+                    // base call (DialogueHandler_VehicleSalesman.ModifyChoiceList on the VEHICLE_CHOICE page), and
+                    // resolves name and price from the prefab. A listing is all the Yesla needs there.
+                    if (dialogueLabel == "VEHICLE_CHOICE") EnsureListing(salesman.Salesman);
+                    return;
+                }
+
                 int anchor = -1;
                 for (int i = 0; i < existingChoices.Count; i++)
                 {
@@ -59,7 +69,13 @@ namespace Yesla.Vehicle
                     ShowWorldspaceDialogue = cheetah.ShowWorldspaceDialogue,
                 };
                 existingChoices.Insert(anchor + 1, choice);
-                salesman.CreateTempLink(link.BaseDialogueOrBranchNodeGuid, ChoiceGuid, link.TargetNodeGuid);
+                // CreateTempLink exists only on 0.4.7; the temporary link list it fills is the same field in both.
+                salesman.tempLinks.Add(new NodeLinkData
+                {
+                    BaseDialogueOrBranchNodeGuid = link.BaseDialogueOrBranchNodeGuid,
+                    BaseChoiceOrOptionGUID = ChoiceGuid,
+                    TargetNodeGuid = link.TargetNodeGuid,
+                });
                 Core.Log.Msg("[Dealer] Yesla Model 3 offered on '" + dialogueLabel + "' after the Cheetah, linked to node " + link.TargetNodeGuid + ".");
             }
             catch (Exception e) { Core.Log.Error("[Dealer] adding the Yesla Model 3 to Jeremy's list failed: " + e); }

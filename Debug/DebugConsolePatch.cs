@@ -778,7 +778,7 @@ namespace Yesla.Debugging
                             if ((point.gameObject.name == Vehicle.MovingParts.FrunkName) == (end == "front")) { pick = point; break; }
                         if (pick == null) { Say("storage: no " + end + " access point on " + car.VehicleName); break; }
                         pick.StartInteract();
-                        Say("storage: opened at " + pick.gameObject.name + ", prompt '" + pick.message + "'");
+                        Say("storage: opened at " + pick.gameObject.name + ", prompt '" + DooDesch.Compat.GameCompat.Get<string>(pick, "_currentMessage", "message") + "'");
                         break;
                     }
 
@@ -877,7 +877,7 @@ namespace Yesla.Debugging
                         LandVehicle car = NearestOwnedCar(10f);
                         if (car == null) { Say("no player-owned car within 10 m"); break; }
                         car.Hovered();
-                        Say("use: prompt '" + car.intObj.message + "' state=" + car.intObj.interactionState);
+                        Say("use: prompt '" + DooDesch.Compat.GameCompat.Get<string>(car.intObj, "_currentMessage", "message") + "' state=" + car.intObj.interactionState);
                         car.Interacted();
                         Say("use: interacted with " + car.VehicleName + " - 'yesla probe' shows the seat");
                         break;
@@ -980,18 +980,7 @@ namespace Yesla.Debugging
                 catch (Exception e) { sb.Append(" closest=threw " + e.GetType().Name + ": " + e.Message); }
             }
             else sb.Append(" path=none");
-            var sensors = a.sensors;
-            if (sensors != null)
-            {
-                for (int i = 0; i < sensors.Length; i++)
-                {
-                    var s = sensors[i];
-                    if (s == null || s.obstruction == null) continue;
-                    sb.Append(" | sensor ").Append(s.name).Append(" -> ").Append(s.obstruction.name)
-                      .Append(" (layer ").Append(LayerMask.LayerToName(s.obstruction.gameObject.layer)).Append(") at ")
-                      .Append(s.obstructionDistance.ToString("F1", ci)).Append(" m");
-                }
-            }
+            sb.Append(AgentSense.Describe(a));
             return sb.ToString();
         }
 
