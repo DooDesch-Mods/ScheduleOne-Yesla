@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using System.Collections.Generic;
 using Il2CppScheduleOne.Vehicles;
 using Yesla.Driving;
@@ -159,12 +160,12 @@ namespace Yesla.Visual
         private static string StateText(LandVehicle car, out bool driving)
         {
             driving = Autopilot.DrivenCar != null && Autopilot.DrivenCar.Pointer == car.Pointer;
-            if (driving) return Autopilot.State == DriveState.Parking ? "Parking" : "Assisted Driving";
+            if (driving) return Autopilot.State == DriveState.Parking ? L10n.T("Parking") : L10n.T("Assisted Driving");
             switch (Autopilot.State)
             {
-                case DriveState.Ready: return "Ready";
-                case DriveState.Arrived: return "Arrived";
-                case DriveState.Aborted: return "Driver in control";
+                case DriveState.Ready: return L10n.T("Ready");
+                case DriveState.Arrived: return L10n.T("Arrived");
+                case DriveState.Aborted: return L10n.T("Driver in control");
                 default: return string.Empty;
             }
         }

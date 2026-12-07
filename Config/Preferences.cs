@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using System;
 using MelonLoader;
 
@@ -45,14 +46,14 @@ namespace Yesla.Config
         internal static void Initialize()
         {
             _cat = MelonPreferences.CreateCategory("Yesla", "Yesla");
-            _engageKey = _cat.CreateEntry("EngageKey", "Y", "Assisted Driving key",
-                "Starts and stops Yesla Assisted Driving. Unity KeyCode name, e.g. Y, T, F2.");
-            _vizKey = _cat.CreateEntry("VisualisationKey", "N", "Visualisation key",
-                "Cycles the driving visualisation inside a Yesla: panel, full screen, off. Unity KeyCode name, e.g. N, F4.");
-            _driveProfile = _cat.CreateEntry("DriveProfile", "standard", "Drive profile",
-                "How Assisted Driving and Summon drive: chill, standard or madmax. Also set in the Yesla phone app.");
-            _parkDirection = _cat.CreateEntry("ParkDirection", "auto", "Parking direction",
-                "How Autopark enters a parking spot: auto, reverse or forward. Auto backs in unless the car already faces the spot. Also set in the Yesla phone app.");
+            _engageKey = _cat.CreateEntry("EngageKey", "Y", L10n.T("Assisted Driving key"),
+                L10n.T("Starts and stops Yesla Assisted Driving. Unity KeyCode name, e.g. Y, T, F2."));
+            _vizKey = _cat.CreateEntry("VisualisationKey", "N", L10n.T("Visualisation key"),
+                L10n.T("Cycles the driving visualisation inside a Yesla: panel, full screen, off. Unity KeyCode name, e.g. N, F4."));
+            _driveProfile = _cat.CreateEntry("DriveProfile", "standard", L10n.T("Drive profile"),
+                L10n.T("How Assisted Driving and Summon drive: chill, standard or madmax. Also set in the Yesla phone app."));
+            _parkDirection = _cat.CreateEntry("ParkDirection", "auto", L10n.T("Parking direction"),
+                L10n.T("How Autopark enters a parking spot: auto, reverse or forward. Auto backs in unless the car already faces the spot. Also set in the Yesla phone app."));
         }
 
         private static KeyCode Parse(string value, KeyCode fallback)

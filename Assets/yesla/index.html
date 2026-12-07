@@ -9,12 +9,12 @@
     <div class="stage">
       <img class="pic hidden" id="car-pic" alt="">
       <div class="views hidden" id="car-views"></div>
-      <button class="lid" id="c-frunk"><div class="ln">Frunk</div><div class="ls" id="c-frunk-s">Open</div></button>
-      <button class="lid right" id="c-trunk"><div class="ln">Trunk</div><div class="ls" id="c-trunk-s">Open</div></button>
+      <button class="lid" id="c-frunk"><div class="ln" data-l10n>Frunk</div><div class="ls" id="c-frunk-s">Open</div></button>
+      <button class="lid right" id="c-trunk"><div class="ln" data-l10n>Trunk</div><div class="ls" id="c-trunk-s">Open</div></button>
     </div>
     <div class="stats">
-      <div class="stat"><div class="v" id="s-top">-</div><div class="k">km/h top</div></div>
-      <div class="stat"><div class="v" id="s-plate">-</div><div class="k">plate</div></div>
+      <div class="stat"><div class="v" id="s-top">-</div><div class="k" data-l10n>km/h top</div></div>
+      <div class="stat"><div class="v" id="s-plate">-</div><div class="k" data-l10n>plate</div></div>
     </div>
     <div class="ctrls">
       <button class="tile" id="c-summon"><img class="ico" id="c-summon-i" src="i-summon.png" alt=""></button>
@@ -26,9 +26,9 @@
 
   <div class="side">
     <div class="tabs">
-      <button class="tab on" id="t-drive"><div class="tt">Drive</div><div class="bar"></div></button>
-      <button class="tab" id="t-paint"><div class="tt">Paint</div><div class="bar"></div></button>
-      <button class="tab" id="t-plate"><div class="tt">Plate</div><div class="bar"></div></button>
+      <button class="tab on" id="t-drive"><div class="tt" data-l10n>Drive</div><div class="bar"></div></button>
+      <button class="tab" id="t-paint"><div class="tt" data-l10n>Paint</div><div class="bar"></div></button>
+      <button class="tab" id="t-plate"><div class="tt" data-l10n>Plate</div><div class="bar"></div></button>
     </div>
 
     <!-- Drive: the map, search, the destination card and the drive profile. -->
@@ -51,7 +51,7 @@
         <div class="find" id="find">
           <div class="field">
             <img class="ico-s" src="i-search.png" alt="">
-            <input class="search" id="search" placeholder="Search places" maxlength="40">
+            <input class="search" id="search" data-l10n placeholder="Search places" maxlength="40">
           </div>
           <div class="results hidden" id="results"></div>
         </div>
@@ -65,7 +65,7 @@
             <div class="dn" id="card-name">Tap the map or search a place</div>
             <div class="dl" id="card-line"></div>
           </div>
-          <button class="btn ghost" id="clear"><img class="ico-s" src="i-clear.png" alt=""><div class="bt">Clear</div></button>
+          <button class="btn ghost" id="clear"><img class="ico-s" src="i-clear.png" alt=""><div class="bt" data-l10n>Clear</div></button>
           <button class="btn" id="send"><img class="ico-s" id="send-i" src="i-send.png" alt=""><div class="bt" id="send-t">Send to car</div></button>
         </div>
         <div class="tag" id="tag"></div>
@@ -73,34 +73,34 @@
 
       <div class="segs">
         <div class="seg wide" id="profiles">
-          <button class="sg" id="p-chill"><div class="sl">Chill</div><div class="ss">driving</div></button>
-          <button class="sg" id="p-standard"><div class="sl">Standard</div><div class="ss">driving</div></button>
-          <button class="sg" id="p-madmax"><div class="sl">Mad Max</div><div class="ss">driving</div></button>
+          <button class="sg" id="p-chill"><div class="sl" data-l10n>Chill</div><div class="ss" data-l10n>driving</div></button>
+          <button class="sg" id="p-standard"><div class="sl" data-l10n>Standard</div><div class="ss" data-l10n>driving</div></button>
+          <button class="sg" id="p-madmax"><div class="sl" data-l10n>Mad Max</div><div class="ss" data-l10n>driving</div></button>
         </div>
         <div class="seg wide" id="parking">
-          <button class="sg" id="k-auto"><div class="sl">Auto</div><div class="ss">parking</div></button>
-          <button class="sg" id="k-reverse"><div class="sl">Reverse in</div><div class="ss">parking</div></button>
-          <button class="sg" id="k-forward"><div class="sl">Nose in</div><div class="ss">parking</div></button>
+          <button class="sg" id="k-auto"><div class="sl" data-l10n>Auto</div><div class="ss" data-l10n>parking</div></button>
+          <button class="sg" id="k-reverse"><div class="sl" data-l10n>Reverse in</div><div class="ss" data-l10n>parking</div></button>
+          <button class="sg" id="k-forward"><div class="sl" data-l10n>Nose in</div><div class="ss" data-l10n>parking</div></button>
         </div>
       </div>
     </div>
 
     <!-- Paint: the game's own paints, applied to the car at once. -->
     <div class="pane pad hidden" id="p-paint">
-      <div class="h">Paint</div>
+      <div class="h" data-l10n>Paint</div>
       <div class="paintname" id="paint-name">-</div>
       <div class="swatches" id="swatches"></div>
-      <div class="hint">Saved with the car and seen by everyone in co-op.</div>
+      <div class="hint" data-l10n>Saved with the car and seen by everyone in co-op.</div>
     </div>
 
     <!-- Plate: the text on the car's licence plate. -->
     <div class="pane pad hidden" id="p-plate">
-      <div class="h">Licence plate</div>
+      <div class="h" data-l10n>Licence plate</div>
       <div class="plate"><div class="plate-f"><div class="plate-t" id="plate-preview">-</div></div></div>
       <div class="plateedit">
-        <input class="pfield" id="plate-in" maxlength="12" placeholder="New plate">
-        <button class="btn" id="plate-apply">Apply</button>
-        <button class="btn ghost" id="plate-reset">Reset</button>
+        <input class="pfield" id="plate-in" maxlength="12" data-l10n placeholder="New plate">
+        <button class="btn" id="plate-apply" data-l10n>Apply</button>
+        <button class="btn ghost" id="plate-reset" data-l10n>Reset</button>
       </div>
       <div class="hint" id="plate-hint">Up to 8 letters and digits.</div>
     </div>

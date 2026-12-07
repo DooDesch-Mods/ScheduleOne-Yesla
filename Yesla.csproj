@@ -75,6 +75,8 @@
   </ItemGroup>
 
   <!-- Mod loader references (both backends) -->
+  <!-- Shared gettext-style localization (DooDesch.Localization.L10n); after the Workspace Remove above. -->
+  <Import Project="$(WorkspaceLibPath)/../build/L10n.props" Condition="Exists('$(WorkspaceLibPath)/../build/L10n.props')" />
   <ItemGroup>
     <Reference Include="MelonLoader">
       <HintPath>$(MelonLoaderPath)/MelonLoader.dll</HintPath>
@@ -224,6 +226,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets/yesla/*">
       <LogicalName>Yesla.Assets.yesla.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets/yesla/Localization/*.json">
+      <LogicalName>Yesla.Assets.yesla.Localization.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <!-- Horn, lock chirp, chimes and pedestrian warning: 16-bit mono PCM, read by Vehicle/Clips.cs. -->
     <EmbeddedResource Include="Assets/sounds/*.pcm">
