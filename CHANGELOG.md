@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0] - 2026-12-07
+
+### Changed
+
+- Ready for game update 0.4.8 (also runs on 0.4.7).
+- Texts follow the game language: German, French, Spanish, Italian, Portuguese, Japanese and Chinese.
+- Needs Chassis 1.15.1.
+
 ## [1.1.3] - 2026-11-02
 
 ### Changed

@@ -4,7 +4,7 @@
 
 **Download:** [Nexus Mods](https://www.nexusmods.com/schedule1/mods/2880) · [Thunderstore](https://thunderstore.io/c/schedule-i/p/DooDesch/Yesla/) · [GitHub Releases](https://github.com/DooDesch-Mods/ScheduleOne-Yesla/releases)
 
-![Version](https://img.shields.io/badge/version-1.1.2-blue)
+![Version](https://img.shields.io/badge/version-1.2.0-blue)
 ![Game](https://img.shields.io/badge/game-Schedule%20I-purple)
 ![MelonLoader](https://img.shields.io/badge/MelonLoader-0.7.3+-green)
 ![Status](https://img.shields.io/badge/status-beta-yellow)
@@ -102,8 +102,8 @@ code. Sell or leave the car before you remove the mod.
 
 - [MelonLoader](https://melonwiki.xyz/) 0.7.3 or newer
 - [S1API](https://thunderstore.io/c/schedule-i/p/ifBars/S1API_Forked/) 3.2.1 or newer
-- [Chassis](https://www.nexusmods.com/schedule1/mods/2918) 1.6.0 or newer
-- [Sideload](https://www.nexusmods.com/schedule1/mods/2360) 1.33.6 or newer for the phone app
+- [Chassis](https://www.nexusmods.com/schedule1/mods/2918) 1.15.1 or newer
+- [Sideload](https://www.nexusmods.com/schedule1/mods/2360) 1.37.0 or newer for the phone app
   (optional - without it everything but the app works)
 
 ## Community
