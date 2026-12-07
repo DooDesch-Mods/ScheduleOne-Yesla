@@ -1,3 +1,4 @@
+using DooDesch.Compat;
 using Il2CppScheduleOne.Vehicles;
 using UnityEngine;
 
@@ -35,7 +36,7 @@ namespace Yesla.Driving
         {
             at = float.MaxValue; side = 0; hit = null; what = string.Empty;
             Transform self = car.transform;
-            Transform seated = car.HumanoidColliderContainer != null ? car.HumanoidColliderContainer.transform : null;
+            Transform seated = Seated(car);
             Vector3 fwd = Flat(self.forward).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 dims = car.BoundingBoxDimensions;
@@ -155,6 +156,17 @@ namespace Yesla.Driving
             if (p == null) return false;
             var v = p.CurrentVehicle;
             return v != null && v.gameObject == car.gameObject;
+        }
+
+        /// <summary>
+        /// The container of the seated occupants' colliders, which 0.4.7 keeps outside the car's hierarchy, or null.
+        /// 0.4.8 has no such container.
+        /// </summary>
+        internal static Transform Seated(LandVehicle car)
+        {
+            if (car == null || GameCompat.Is048) return null;
+            Component c = GameCompat.Get<Component>(car, "HumanoidColliderContainer");
+            return c != null ? c.transform : null;
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

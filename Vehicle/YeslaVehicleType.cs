@@ -1,4 +1,6 @@
 using System;
+using System.Reflection;
+using DooDesch.Compat;
 using HarmonyLib;
 using Il2CppFishNet;
 using Il2CppScheduleOne.Vehicles;
@@ -90,7 +92,9 @@ namespace Yesla.Vehicle
 
             LandVehicle lv = clone.GetComponent<LandVehicle>();
             lv.vehicleCode = Code;
-            lv.vehicleName = Name;
+            // 0.4.7: the string field vehicleName. 0.4.8 has no plain-text name field; NameOn048 answers the getter.
+            if (!GameCompat.Is048 && !GameCompat.Set(lv, Name, "vehicleName"))
+                Core.Log.Warning("[VehicleType] could not set the display name - the car shows the donor's name.");
             lv.vehiclePrice = Price;
             lv.TopSpeed = TopSpeed;
             ElectricDrive(lv);
@@ -147,6 +151,29 @@ namespace Yesla.Vehicle
             {
                 try { Register(__instance); }
                 catch (Exception e) { Core.Log.Error("[VehicleType] registration failed: " + e); }
+            }
+        }
+
+        /// <summary>
+        /// 0.4.8 reads the vehicle name from a Unity LocalizedString (<c>_localizedName</c>), which cannot hold plain
+        /// text, so the getter answers "Yesla Model 3" for this code. The dealer list, the confirm line and the map
+        /// marker all read it. 0.4.7 keeps the name in the string field set in <see cref="Build"/>.
+        /// </summary>
+        [HarmonyPatch]
+        private static class NameOn048
+        {
+            private static bool Prepare()
+            {
+                if (GameCompat.Is048) return true;
+                Core.Log.Msg("[VehicleType] game 0.4.7: the name lives in vehicleName, the VehicleName getter stays unpatched.");
+                return false;
+            }
+
+            private static MethodBase TargetMethod() => AccessTools.PropertyGetter(typeof(LandVehicle), nameof(LandVehicle.VehicleName));
+
+            private static void Postfix(LandVehicle __instance, ref string __result)
+            {
+                if (__instance != null && string.Equals(__instance.vehicleCode, Code, StringComparison.OrdinalIgnoreCase)) __result = Name;
             }
         }
     }

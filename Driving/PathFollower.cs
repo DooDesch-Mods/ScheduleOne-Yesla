@@ -476,9 +476,9 @@ namespace Yesla.Driving
                     f.WaitFor += dt;
                     if (f.WaitFor >= f.Profile.WaitBeforeBypass)
                     {
-                        Sensor s = NearestFront(agent);
+                        bool seen = AgentSense.Front(agent, out Collider sc, out float sd);
                         f.BypassAfterReverse = true;
-                        StartReverse(f, car, "blocked while passing, " + (s != null ? s.obstruction.name + " at " + s.obstructionDistance.ToString("F1") + " m" : "front sensor"));
+                        StartReverse(f, car, "blocked while passing, " + (seen ? sc.name + " at " + sd.ToString("F1") + " m" : "front sensor"));
                     }
                 }
                 else f.WaitFor = 0f;
@@ -576,10 +576,8 @@ namespace Yesla.Driving
         {
             if (Mathf.Abs(car.Speed_Kmh) > 1f || agent.targetSpeed > 1f) { f.WaitFor = 0f; f.SweepWait = 0f; return; }
 
-            Sensor blocker = NearestFront(agent);
-            if (blocker == null) { CheckSweepBlock(f, agent, car, dt); return; }
+            if (!AgentSense.Front(agent, out Collider c, out float blockerDistance)) { CheckSweepBlock(f, agent, car, dt); return; }
             f.SweepWait = 0f;
-            Collider c = blocker.obstruction;
             RoadCheckpoint checkpoint = c.GetComponentInParent<RoadCheckpoint>();
             if (checkpoint != null) { WaitAtCheckpoint(f, checkpoint, dt); return; }
             if (LayerMask.LayerToName(c.gameObject.layer) == "VehicleObstacle") { f.WaitFor = 0f; return; }
@@ -592,10 +590,10 @@ namespace Yesla.Driving
             f.WaitFor = 0f;
 
             string what = c.name + (other != null ? " (" + other.VehicleName + (traffic ? ", in traffic" : ", parked") + ")" : "");
-            if (blocker.obstructionDistance < SwingOutRoom)
+            if (blockerDistance < SwingOutRoom)
             {
                 f.BypassAfterReverse = true;
-                StartReverse(f, car, "too close to swing out around " + what + " at " + blocker.obstructionDistance.ToString("F1") + " m");
+                StartReverse(f, car, "too close to swing out around " + what + " at " + blockerDistance.ToString("F1") + " m");
             }
             else
             {
@@ -651,8 +649,8 @@ namespace Yesla.Driving
             f.SweepWait = 0f;
 
             float steer = car.CurrentSteerAngle;
-            agent.GetWheelSweepCollision(VehicleAgent.ESweepType.FL, steer, false, out float dl, out RaycastHit hl);
-            agent.GetWheelSweepCollision(VehicleAgent.ESweepType.FR, steer, false, out float dr, out RaycastHit hr);
+            AgentSense.WheelSweep(agent, VehicleAgent.ESweepType.FL, steer, out float dl, out RaycastHit hl);
+            AgentSense.WheelSweep(agent, VehicleAgent.ESweepType.FR, steer, out float dr, out RaycastHit hr);
             RaycastHit hit = dl <= dr ? hl : hr;
             float dist = Mathf.Min(dl, dr);
             if (hit.collider != null && LayerMask.LayerToName(hit.collider.gameObject.layer) == "VehicleObstacle")
@@ -677,8 +675,8 @@ namespace Yesla.Driving
         private static bool OnRamp(Follow f, VehicleAgent agent, LandVehicle car)
         {
             float steer = car.CurrentSteerAngle;
-            agent.GetWheelSweepCollision(VehicleAgent.ESweepType.FL, steer, false, out float dl, out RaycastHit hl);
-            agent.GetWheelSweepCollision(VehicleAgent.ESweepType.FR, steer, false, out float dr, out RaycastHit hr);
+            AgentSense.WheelSweep(agent, VehicleAgent.ESweepType.FL, steer, out float dl, out RaycastHit hl);
+            AgentSense.WheelSweep(agent, VehicleAgent.ESweepType.FR, steer, out float dr, out RaycastHit hr);
             RaycastHit hit = dl <= dr ? hl : hr;
             if (hit.collider == null) return false;
             if (hit.collider.attachedRigidbody != null || Vector3.Angle(hit.normal, Vector3.up) > RampDeg) return false;
@@ -698,7 +696,7 @@ namespace Yesla.Driving
             f.WedgedFor += dt;
             if (f.WedgedFor < WedgedSeconds) return;
             f.WedgedFor = 0f;
-            f.BypassAfterReverse = NearestFront(agent) != null;
+            f.BypassAfterReverse = AgentSense.Front(agent, out _, out _);
             StartReverse(f, car, "wedged at " + car.transform.position.ToString("F1"));
         }
 
@@ -724,9 +722,7 @@ namespace Yesla.Driving
             agent.targetSpeed = -ReverseSpeedKmh;
 
             float moved = Vector3.Distance(car.transform.position, f.ManoeuvreFrom);
-            Sensor rl = agent.sensor_RL, rr = agent.sensor_RR;
-            bool rearBlocked = (rl != null && rl.obstruction != null && rl.obstructionDistance < 1f)
-                            || (rr != null && rr.obstruction != null && rr.obstructionDistance < 1f);
+            bool rearBlocked = AgentSense.RearDistance(agent) < 1f;
             string why = moved >= ReverseDistance ? "backed up " + moved.ToString("F1") + " m"
                        : rearBlocked ? "something behind"
                        : now - f.ManoeuvreStart > ReverseSeconds ? "reverse timed out after " + moved.ToString("F1") + " m"
@@ -955,7 +951,7 @@ namespace Yesla.Driving
             busy = null;
             var ahead = SpeedPlanner.Ahead;
             Transform self = car.transform;
-            Transform seated = car.HumanoidColliderContainer != null ? car.HumanoidColliderContainer.transform : null;
+            Transform seated = Footprint.Seated(car);
             Transform skip = blockerCar != null ? blockerCar.transform : blocker.transform;
             int last = Mathf.Min(ahead.Count - 1, k + Mathf.CeilToInt((pastAlong + 8f) / SpeedPlanner.SampleStep));
             for (int i = 1; i + 1 <= last; i++)
@@ -1043,23 +1039,8 @@ namespace Yesla.Driving
                          + target.ToString("F0") + ", roll below " + (f.CoastKmh > 999f ? "-" : f.CoastKmh.ToString("F0")) + ", plan " + f.PlanWhy + ").");
         }
 
-        /// <summary>The closest front sensor that sees something, or null.</summary>
-        private static Sensor NearestFront(VehicleAgent agent)
-        {
-            Sensor best = null;
-            foreach (Sensor s in new[] { agent.sensor_FL, agent.sensor_FM, agent.sensor_FR })
-            {
-                if (s == null || s.obstruction == null) continue;
-                if (best == null || s.obstructionDistance < best.obstructionDistance) best = s;
-            }
-            return best;
-        }
-
-        private static bool FrontBlocked(VehicleAgent agent, float within)
-        {
-            Sensor s = NearestFront(agent);
-            return s != null && s.obstructionDistance < within;
-        }
+        private static bool FrontBlocked(VehicleAgent agent, float within) =>
+            AgentSense.Front(agent, out _, out float d) && d < within;
 
         private static void SetManoeuvre(Follow f, Manoeuvre next, Vector3 at, string why)
         {

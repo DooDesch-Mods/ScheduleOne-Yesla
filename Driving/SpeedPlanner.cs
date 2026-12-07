@@ -217,9 +217,9 @@ namespace Yesla.Driving
         {
             at = float.MaxValue; gap = 0f; otherSpeed = 0f; what = string.Empty; blocker = null; stopLine = false;
             VehicleAgent agent = car.Agent;
-            int mask = agent != null && agent.sensor_FM != null ? (int)agent.sensor_FM.checkMask : Physics.DefaultRaycastLayers;
+            int mask = agent != null ? AgentSense.ObstacleMask(agent) : Physics.DefaultRaycastLayers;
             Transform self = car.transform;
-            Transform seated = car.HumanoidColliderContainer != null ? car.HumanoidColliderContainer.transform : null;
+            Transform seated = Footprint.Seated(car);
             Vector3 fwd = self.forward;
             Vector3 off = self.position - Samples[0];
             off.y = 0f;

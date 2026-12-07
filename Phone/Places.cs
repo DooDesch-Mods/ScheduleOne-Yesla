@@ -107,7 +107,7 @@ namespace Yesla.Phone
             QuestEntry entry = poi.GetComponentInParent<QuestEntry>();
             if (entry != null)
             {
-                string title = Clean(entry.Title);
+                string title = Clean(DooDesch.Compat.GameCompat.QuestTitle(entry));
                 if (!string.IsNullOrEmpty(title)) label = title;
                 return "quest";
             }
