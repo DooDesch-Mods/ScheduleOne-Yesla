@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
@@ -615,7 +616,7 @@ namespace Yesla.Driving
                 f.CheckpointWait = 0f;
                 Core.Log.Msg("[PathFollower] " + f.Who + " stopped at the closed police checkpoint " + checkpoint.name + " at "
                            + checkpoint.transform.position.ToString("F0") + (f.Driverless ? " with nobody in the car." : " - waiting for the search."));
-                if (!f.Driverless) Phone.YeslaApp.Notify("Police checkpoint", "Talk to the officer to pass.", 6f);
+                if (!f.Driverless) Phone.YeslaApp.Notify(L10n.T("Police checkpoint"), L10n.T("Talk to the officer to pass."), 6f);
                 return;
             }
             if (!f.Driverless) return;

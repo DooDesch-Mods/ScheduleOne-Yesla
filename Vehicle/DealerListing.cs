@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using System;
 using DooDesch.Compat;
 using HarmonyLib;
@@ -65,7 +66,7 @@ namespace Yesla.Vehicle
                 {
                     Guid = ChoiceGuid,
                     ChoiceLabel = YeslaVehicleType.Code,
-                    ChoiceText = "The " + YeslaVehicleType.Name + " (<PRICE>)",
+                    ChoiceText = L10n.T("The {0} (<PRICE>)", YeslaVehicleType.Name),
                     ShowWorldspaceDialogue = cheetah.ShowWorldspaceDialogue,
                 };
                 existingChoices.Insert(anchor + 1, choice);

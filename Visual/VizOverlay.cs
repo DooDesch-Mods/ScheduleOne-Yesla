@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using Il2CppScheduleOne.DevUtilities;
 using Il2CppTMPro;
 
@@ -89,7 +90,7 @@ namespace Yesla.Visual
             _speed.text = Mathf.RoundToInt(imperial ? speed * 0.621371f : speed).ToString();
             _unit.text = imperial ? "MPH" : "KM/H";
             _limit.text = Mathf.RoundToInt(imperial ? limit * 0.621371f : limit).ToString();
-            _limitTitle.text = "SPEED\nLIMIT";
+            _limitTitle.text = L10n.T("SPEED\nLIMIT");
             _state.text = info.State ?? string.Empty;
             _state.color = info.Driving ? Blue : Grey;
 
@@ -97,9 +98,9 @@ namespace Yesla.Visual
             string what = null;
             switch (info.Next)
             {
-                case NextStep.Left: arrow = _left; what = "Turn left"; break;
-                case NextStep.Right: arrow = _right; what = "Turn right"; break;
-                case NextStep.Arrive: arrow = _pin; what = string.IsNullOrEmpty(info.Destination) ? "Arrive" : info.Destination; break;
+                case NextStep.Left: arrow = _left; what = L10n.T("Turn left"); break;
+                case NextStep.Right: arrow = _right; what = L10n.T("Turn right"); break;
+                case NextStep.Arrive: arrow = _pin; what = string.IsNullOrEmpty(info.Destination) ? L10n.T("Arrive") : info.Destination; break;
             }
             _nextCard.SetActive(arrow != null);
             if (arrow != null)

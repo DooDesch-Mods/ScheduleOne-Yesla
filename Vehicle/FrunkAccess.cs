@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
@@ -16,6 +17,7 @@ namespace Yesla.Vehicle
     internal static class FrunkAccess
     {
         private const string FrunkTitle = "Frunk";
+        private static string FrunkText => L10n.T("Frunk");
 
         /// <summary>The storage's own name, by storage instance, so the rear title comes back after a frunk visit.</summary>
         private static readonly Dictionary<int, string> RearTitle = new Dictionary<int, string>();
@@ -44,10 +46,11 @@ namespace Yesla.Vehicle
             int id = storage.GetInstanceID();
             if (!RearTitle.TryGetValue(id, out string rear))
             {
-                rear = storage.StorageEntityName == FrunkTitle ? "Trunk" : storage.StorageEntityName;
+                string shown = storage.StorageEntityName;
+                rear = shown == FrunkTitle || shown == FrunkText ? L10n.T("Trunk") : shown;
                 RearTitle[id] = rear;
             }
-            storage.StorageEntityName = front ? FrunkTitle : rear;
+            storage.StorageEntityName = front ? FrunkText : rear;
             Core.Log.Msg("[Parts] storage menu titled '" + storage.StorageEntityName + "'.");
         }
     }

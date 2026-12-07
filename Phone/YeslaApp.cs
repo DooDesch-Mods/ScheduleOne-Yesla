@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using System;
 using System.Globalization;
 using Il2CppScheduleOne.Vehicles;
@@ -129,8 +130,8 @@ namespace Yesla.Phone
         {
             if (_app == null) return;
             _app.Emit("yesla.changed", "");
-            if (state == SummonState.Arrived) _app.Notify("Yesla", message.Length > 0 ? message : "Your car is here.", 4f);
-            else if (state == SummonState.Failed) _app.Notify("Yesla", message.Length > 0 ? message : "Summon stopped.", 4f);
+            if (state == SummonState.Arrived) _app.Notify("Yesla", message.Length > 0 ? message : L10n.T("Your car is here."), 4f);
+            else if (state == SummonState.Failed) _app.Notify("Yesla", message.Length > 0 ? message : L10n.T("Summon stopped."), 4f);
         }
 
         /// <summary>A phone notification from the Yesla app.</summary>
@@ -144,7 +145,7 @@ namespace Yesla.Phone
         private static void OnSentryAlert(LandVehicle car, string kind)
         {
             if (_app == null) return;
-            _app.Notify("Sentry Mode", kind == "hit" ? "Something hit your Yesla." : "Someone is at your Yesla.", 5f);
+            _app.Notify(L10n.T("Sentry Mode"), kind == "hit" ? L10n.T("Something hit your Yesla.") : L10n.T("Someone is at your Yesla."), 5f);
             _app.Emit("yesla.changed", "");
         }
 
@@ -288,12 +289,12 @@ namespace Yesla.Phone
         internal static string Paint(string id)
         {
             LandVehicle car = MyCar();
-            if (car == null) return "error:No Yesla.";
-            if (!Fleet.IsMine(car)) return "error:This Yesla is not yours.";
+            if (car == null) return "error:" + L10n.T("No Yesla.");
+            if (!Fleet.IsMine(car)) return "error:" + L10n.T("This Yesla is not yours.");
             if (!Enum.TryParse(id, out EVehicleColor paint) || paint == EVehicleColor.Custom)
             {
                 Core.Log.Warning("[App] paint: unknown paint '" + id + "'.");
-                return "error:Unknown paint.";
+                return "error:" + L10n.T("Unknown paint.");
             }
             car.SendOwnedColor(paint);
             Core.Log.Msg("[App] " + car.VehicleName + " #" + Fleet.NetId(car) + " repainted " + paint + ".");
@@ -331,14 +332,14 @@ namespace Yesla.Phone
                 || !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double y))
             {
                 Core.Log.Warning("[App] send.point: unreadable position '" + xy + "'.");
-                return "error:Unreadable position.";
+                return "error:" + L10n.T("Unreadable position.");
             }
             if (!MapGeo.TryWorld(x, y, out Vector3 world))
             {
                 Core.Log.Warning("[App] send.point: the map is not ready.");
-                return "error:The map is not ready.";
+                return "error:" + L10n.T("The map is not ready.");
             }
-            Autopilot.SetDestination(world, "Dropped pin");
+            Autopilot.SetDestination(world, L10n.T("Dropped pin"));
             Core.Log.Msg("[App] destination sent: dropped pin at " + world.ToString("F0") + " (map " + x.ToString("F3") + ", " + y.ToString("F3") + ").");
             return "ok";
         }

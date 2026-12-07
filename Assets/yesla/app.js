@@ -13,10 +13,19 @@ var VANILLA_METRES = 409.1; // the vanilla map picture's width; the zoom values 
 var REACH = 10;          // how close a tap has to land to a place marker, in screen px
 var BLUR_GRACE = 200;    // ms the result list stays after the field loses focus, so a click on a result lands
 
-var KIND = {
-  quest: 'Quest', property: 'Property', customer: 'Customer', dealer: 'Dealer',
-  supplier: 'Supplier', stash: 'Dead drop', vehicle: 'Your car', place: 'Place'
-};
+// What a place on the map is; translated when shown so a language switch reaches it.
+function kind(k) {
+  switch (k) {
+    case 'quest': return t('Quest');
+    case 'property': return t('Property');
+    case 'customer': return t('Customer');
+    case 'dealer': return t('Dealer');
+    case 'supplier': return t('Supplier');
+    case 'stash': return t('Dead drop');
+    case 'vehicle': return t('Your car');
+    default: return t('Place');
+  }
+}
 var PROFILES = ['chill', 'standard', 'madmax'];
 var PROFILE_NAME = { chill: 'Chill', standard: 'Standard', madmax: 'Mad Max' };
 var TABS = ['drive', 'paint', 'plate'];
@@ -84,27 +93,27 @@ function metreParts(m) {
 function driveLine() {
   var d = state.drive || {};
   switch (d.state) {
-    case 'Ready': return [atWheel() ? 'Tap Start or press ' + d.key + '.' : 'Press ' + d.key + ' in the driver seat.'];
+    case 'Ready': return [atWheel() ? t('Tap Start or press {0}.', d.key) : t('Press {0} in the driver seat.', d.key)];
     case 'Driving':
-      var parts = ['Driving'];
+      var parts = [t('Driving')];
       if (state.car) parts.push('·', String(Math.round(state.car.speed)), 'km/h');
-      if (state.dest) { var m = metreParts(state.dest.distance); parts.push('·', m[0], m[1], 'left'); }
+      if (state.dest) { var m = metreParts(state.dest.distance); parts.push('·', m[0], m[1], t('left')); }
       return parts;
-    case 'Parking': return ['Parking.'];
-    case 'Arrived': return [(d.reason || '').indexOf('parked') >= 0 ? 'Parked.' : 'Arrived.'];
+    case 'Parking': return [t('Parking.')];
+    case 'Arrived': return [(d.reason || '').indexOf('parked') >= 0 ? t('Parked.') : t('Arrived.')];
     case 'Aborted': return [stopReason(d.reason || '')];
     default:
       if (!state.dest) return [''];
       var a = metreParts(state.dest.distance);
-      return [a[0], a[1], 'away'];
+      return [a[0], a[1], t('away')];
   }
 }
 
 function stopReason(r) {
-  if (r.indexOf('steering') >= 0 || r.indexOf('throttle') >= 0 || r.indexOf('handbrake') >= 0) return 'You took over.';
-  if (r.indexOf('no route') >= 0) return 'No route found.';
-  if (r.indexOf('left the') >= 0) return 'You left the car.';
-  return 'Stopped.';
+  if (r.indexOf('steering') >= 0 || r.indexOf('throttle') >= 0 || r.indexOf('handbrake') >= 0) return t('You took over.');
+  if (r.indexOf('no route') >= 0) return t('No route found.');
+  if (r.indexOf('left the') >= 0) return t('You left the car.');
+  return t('Stopped.');
 }
 
 function cleanPlate(raw) {
@@ -176,7 +185,7 @@ function setLid(id, disabled, open) {
   var b = $(id);
   b.disabled = disabled;
   setClass(b, (id === 'c-trunk' ? 'lid right' : 'lid') + (disabled ? ' off' : open ? ' on' : ''));
-  setText($(id + '-s'), open ? 'Close' : 'Open');
+  setText($(id + '-s'), open ? t('Close') : t('Open'));
 }
 
 function show(el, on) {
@@ -394,7 +403,7 @@ function renderResults() {
   if (shown === 0) {
     var empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = q ? 'No place matches.' : 'No places on the map yet.';
+    empty.textContent = q ? t('No place matches.') : t('No places on the map yet.');
     resultsEl.appendChild(empty);
   }
 }
@@ -412,7 +421,7 @@ function row(p) {
   n.textContent = p.label;
   var m = document.createElement('div');
   m.className = 'rm';
-  m.textContent = (KIND[p.kind] || 'Place') + ' · ' + metres(p.distance);
+  m.textContent = kind(p.kind) + ' · ' + metres(p.distance);
   text.appendChild(n);
   text.appendChild(m);
   el.appendChild(text);
@@ -439,22 +448,22 @@ function summonLine() {
   var m = state.summon || {};
   switch (m.state) {
     case 'Coming':
-      var parts = ['Coming'];
+      var parts = [t('Coming')];
       if (state.car) {
         var d = metreParts(state.car.distance);
-        parts.push('·', String(Math.round(state.car.speed)), 'km/h', '·', d[0], d[1], 'away');
+        parts.push('·', String(Math.round(state.car.speed)), 'km/h', '·', d[0], d[1], t('away'));
       }
       return parts;
     case 'Going':
-      var gp = ['Going to', m.reason || 'target'];
+      var gp = [t('Going to'), m.reason || t('target')];
       if (state.car) gp.push('·', String(Math.round(state.car.speed)), 'km/h');
       return gp;
     case 'Parking':
-      var pp = ['Parking'];
-      if (state.car && !state.car.inside) { var pd = metreParts(state.car.distance); pp.push('·', pd[0], pd[1], 'away'); }
+      var pp = [t('Parking')];
+      if (state.car && !state.car.inside) { var pd = metreParts(state.car.distance); pp.push('·', pd[0], pd[1], t('away')); }
       return pp;
-    case 'Arrived': return ['Your car is here.'];
-    case 'Failed': return [m.reason || 'Summon stopped.'];
+    case 'Arrived': return [t('Your car is here.')];
+    case 'Failed': return [m.reason || t('Summon stopped.')];
     default: return null;
   }
 }
@@ -499,7 +508,7 @@ function renderCar() {
 
   if (!car) {
     setText($('car-name'), 'Yesla');
-    setPieces(line, ['No Yesla nearby']);
+    setPieces(line, [t('No Yesla nearby')]);
     setStatus('');
     show(pic, false);
     renderViews(null);
@@ -518,13 +527,13 @@ function renderCar() {
 
     var driving = state.drive && state.drive.state === 'Driving';
     var summoned = summonLine();
-    if (driving) { setPieces(line, ['Assisted Driving', '·', String(Math.round(car.speed)), 'km/h']); setStatus('live'); }
+    if (driving) { setPieces(line, [t('Assisted Driving'), '·', String(Math.round(car.speed)), 'km/h']); setStatus('live'); }
     else if (summoned) { setPieces(line, summoned); setStatus(state.summon.state === 'Failed' ? 'warn' : 'live'); }
     else {
-      var parts = car.speed > 2 ? [String(Math.round(car.speed)), 'km/h'] : ['Parked'];
-      if (!car.inside) { var dm = metreParts(car.distance); parts.push('·', dm[0], dm[1], 'away'); }
-      if (car.locked) parts.push('·', 'Locked');
-      if (car.sentry) parts.push('·', 'Sentry');
+      var parts = car.speed > 2 ? [String(Math.round(car.speed)), 'km/h'] : [t('Parked')];
+      if (!car.inside) { var dm = metreParts(car.distance); parts.push('·', dm[0], dm[1], t('away')); }
+      if (car.locked) parts.push('·', t('Locked'));
+      if (car.sentry) parts.push('·', t('Sentry'));
       setPieces(line, parts);
       setStatus('');
     }
@@ -553,7 +562,7 @@ function renderTiles() {
 
 function control(call, arg) {
   var r = s1.call(call, arg || '');
-  if (r !== 'ok') { flash(r && r.indexOf('error:') === 0 ? r.substring(6) : 'The car did not answer.'); return false; }
+  if (r !== 'ok') { flash(r && r.indexOf('error:') === 0 ? r.substring(6) : t('The car did not answer.')); return false; }
   flash('');
   read();
   renderAll();
@@ -605,7 +614,7 @@ function renderCard() {
     setClass(name, 'dn');
     setPieces(line, [selected.meta || '']);
     setClass(line, 'dl');
-    setSend('Send to car', 'send');
+    setSend(t('Send to car'), 'send');
     send.disabled = !(state.car && state.car.mine);
     clear.disabled = false;
     return;
@@ -616,10 +625,10 @@ function renderCard() {
   var st0 = state.drive ? state.drive.state : '';
   if (atWheel()) {
     var active = st0 === 'Driving' || st0 === 'Parking';
-    setSend(active ? 'Stop' : 'Start', active ? 'stop' : 'go');
+    setSend(active ? t('Stop') : t('Start'), active ? 'stop' : 'go');
     send.disabled = !active && !(state.dest && state.car.mine);
   } else {
-    setSend(going ? 'Stop' : (state.dest ? 'Go to target' : 'Send to car'), going ? 'stop' : (state.dest ? 'go' : 'send'));
+    setSend(going ? t('Stop') : (state.dest ? t('Go to target') : t('Send to car')), going ? 'stop' : (state.dest ? 'go' : 'send'));
     send.disabled = going ? false : !(state.dest && state.car && state.car.mine && !state.car.inside);
   }
   if (state.dest) {
@@ -631,21 +640,21 @@ function renderCard() {
     clear.disabled = false;
     return;
   }
-  setText(name, 'Tap the map or search a place');
+  setText(name, t('Tap the map or search a place'));
   setClass(name, 'dn quiet');
   setPieces(line, ['']);
   clear.disabled = true;
 }
 
 function selectPlace(p) {
-  selected = { type: 'place', id: p.id, label: p.label, x: p.x, y: p.y, meta: (KIND[p.kind] || 'Place') + ' · ' + metres(p.distance) };
+  selected = { type: 'place', id: p.id, label: p.label, x: p.x, y: p.y, meta: kind(p.kind) + ' · ' + metres(p.distance) };
   flash('');
   renderMarks();
   renderCard();
 }
 
 function selectPoint(x, y) {
-  selected = { type: 'point', id: '', label: 'Dropped pin', x: x, y: y, meta: '' };
+  selected = { type: 'point', id: '', label: t('Dropped pin'), x: x, y: y, meta: '' };
   flash('');
   renderMarks();
   renderCard();
@@ -663,7 +672,7 @@ function send() {
     ? s1.call('yesla.send.place', selected.id)
     : s1.call('yesla.send.point', selected.x.toFixed(5) + ',' + selected.y.toFixed(5));
   if (r !== 'ok') {
-    flash(r && r.indexOf('error:') === 0 ? r.substring(6) : 'The car did not take the destination.');
+    flash(r && r.indexOf('error:') === 0 ? r.substring(6) : t('The car did not take the destination.'));
     return;
   }
   selected = null;
@@ -673,7 +682,7 @@ function send() {
 
 function clear() {
   if (selected) { selected = null; renderMarks(); renderCard(); return; }
-  if (s1.call('yesla.clear', '') !== 'ok') { flash('Could not clear the destination.'); return; }
+  if (s1.call('yesla.clear', '') !== 'ok') { flash(t('Could not clear the destination.')); return; }
   read();
   renderAll();
 }
@@ -697,7 +706,7 @@ function renderPaint() {
     el.disabled = !mine;
     if (palette[j].id === current) currentName = palette[j].name;
   }
-  setText($('paint-name'), state.car ? currentName : 'No Yesla nearby');
+  setText($('paint-name'), state.car ? currentName : t('No Yesla nearby'));
 }
 
 function swatch(c) {
@@ -724,8 +733,8 @@ function renderPlate() {
   $('plate-apply').disabled = !mine || plateDraft === null || draft === '' || draft === current;
   $('plate-reset').disabled = !mine || !car.plateOwn;
   $('plate-in').disabled = !mine;
-  var hint = 'Up to 8 letters and digits.';
-  if (car && car.plateDefault) hint += ' Reset gives back ' + car.plateDefault + '.';
+  var hint = t('Up to 8 letters and digits.');
+  if (car && car.plateDefault) hint += ' ' + t('Reset gives back {0}.', car.plateDefault);
   setText($('plate-hint'), hint);
 }
 
@@ -901,3 +910,5 @@ renderTabs();
 renderAll();
 var start = state.car || state.player;
 if (start) { zoom = ZOOM_START * scale(); centreOn(start.x, start.y); } else apply();
+
+window.addEventListener('languagechange', function () { renderTabs(); renderAll(); });

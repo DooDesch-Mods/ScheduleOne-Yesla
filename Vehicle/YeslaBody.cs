@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -454,7 +455,7 @@ namespace Yesla.Vehicle
             frunk.transform.position = ct.TransformPoint(new Vector3(at.x, at.y, layout.MaxZ + ModelOffsetZ - inset));
             frunk.transform.rotation = trunk.rotation;
             InteractableObject io = frunk.GetComponent<InteractableObject>();
-            if (io != null) io.SetMessage("Access frunk");
+            if (io != null) io.SetMessage(L10n.T("Access frunk"));
             else Core.Log.Warning("[Body] the frunk access point has no InteractableObject - it keeps the trunk's prompt.");
             Core.Log.Msg("[Body] frunk access point at " + ct.InverseTransformPoint(frunk.transform.position).ToString("F2") + " (trunk " + at.ToString("F2") + ", " + trunk.name + ").");
         }

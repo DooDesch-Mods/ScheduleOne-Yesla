@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -182,7 +183,7 @@ namespace Yesla.Driving
                 return;
             }
             PathFollower.Attach(car, "Summon", profile, reason => Finish(job, SummonState.Failed,
-                reason == "stuck" ? "Your car got stuck." : reason == "checkpoint" ? "A police checkpoint blocks the way." : "Summon stopped.", reason),
+                reason == "stuck" ? L10n.T("Your car got stuck.") : reason == "checkpoint" ? L10n.T("A police checkpoint blocks the way.") : L10n.T("Summon stopped."), reason),
                 driverless: true);
             Report(carId, goTo ? SummonState.Going : SummonState.Coming, goTo ? job.Label : string.Empty);
             Core.Log.Msg("[Summon] " + car.VehicleName + " #" + carId + " drives to " + (goTo ? job.Label : requester) + " at " + playerAt.ToString("F0") + ", " + distance.ToString("F0") + " m away.");
