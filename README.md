@@ -10,7 +10,7 @@
 ![Status](https://img.shields.io/badge/status-beta-yellow)
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de) [![Polyfill](https://polyfill.doomods.com/badge/yesla.svg)](https://polyfill.doomods.com/mod/yesla)
 
-[![MLVScan Yesla.dll](https://mlvscan.com/attestations/att_WZ_edxZsa9keEM-ldcO-gy7t/badge.svg)](https://mlvscan.com/attestations/att_WZ_edxZsa9keEM-ldcO-gy7t)
+[![MLVScan Yesla.dll](https://mlvscan.com/attestations/att_Soj_BXH3LWJBjMOeMErOFC0C/badge.svg)](https://mlvscan.com/attestations/att_Soj_BXH3LWJBjMOeMErOFC0C)
 
 ![Yesla Assisted Driving](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/header.jpg)
 
