@@ -186,12 +186,25 @@ class Drive:
         shutil.copyfile(m.group(1).strip(), dest)
         return dest
 
+    def calm(self):
+        """Waits until the game runs evenly: right after loading it stutters, and that measures the machine."""
+        for _ in range(20):
+            self.say("trace start calm", 200)
+            time.sleep(4)
+            dts = sorted(r["dt"] for r in load(self.stop_trace("calm")) if not r["hit"])
+            if dts and dts[len(dts) // 2] < 0.045 and dts[int(len(dts) * 0.95)] < 0.09:
+                print("  the game runs evenly: median %.0f ms" % (dts[len(dts) // 2] * 1000), flush=True)
+                return
+        self.check("the game runs evenly", False, "still stutters")
+
     def drive(self, leg, place, dest, limit, after=None, shots=()):
         """One drive to `dest`; `after` runs once the route is known, `shots` are the seconds to take pictures at."""
         print("\n== " + leg, flush=True)
         if place:
             self.say("place " + place, 1500)
         self.say(dest)
+        if leg == "tight1":
+            self.say("map", 400)
         mark = self.mark()
         self.say("trace start " + leg, 200)
         engaged = self.say("engage", 1200)
@@ -222,10 +235,10 @@ class Drive:
         self.check(leg + ": arrives", end.startswith("Arrived"), end)
         if n.get("frames") is None:
             self.check(leg + ": hits nothing", n["hits"] == 0, "%d hits, hardest %.1f m/s, %s" % (n["hits"], n["hardest_hit_ms"], n["hit_what"]))
-            self.check(leg + ": keeps to its line", n["cte_max"] < 0.9, "rms %.2f m, worst %.2f m" % (n["cte_rms"], n["cte_max"]))
-            self.check(leg + ": steers calmly", n["steer_reversals_per_min"] < 25, "%.0f reversals a minute" % n["steer_reversals_per_min"])
-            self.check(leg + ": pedal is calm", n["pedal_flips_per_min"] < 25, "%.0f changes between power and brake a minute" % n["pedal_flips_per_min"])
-            self.check(leg + ": brakes softly", n["hardest_brake"] > -3.8 or leg == "madmax", "%.1f m/s2" % n["hardest_brake"])
+            self.check(leg + ": keeps to its line", n["cte_max"] <= 0.6 and n["cte_rms"] <= 0.25, "rms %.2f m, worst %.2f m" % (n["cte_rms"], n["cte_max"]))
+            self.check(leg + ": steers calmly", n["steer_reversals_per_min"] <= 10, "%.0f reversals a minute" % n["steer_reversals_per_min"])
+            self.check(leg + ": pedal is calm", n["pedal_flips_per_min"] <= 8, "%.0f changes between power and brake a minute" % n["pedal_flips_per_min"])
+            self.check(leg + ": brakes softly", n["hardest_brake"] > -3.5 or leg == "madmax", "%.1f m/s2" % n["hardest_brake"])
             self.check(leg + ": stays off the pavement", n["walk_s"] < 0.5, "%.1f s" % n["walk_s"])
             self.check(leg + ": keeps to red lights", "over a red light" not in self.tail(mark), "")
             self.check(leg + ": parks quickly", n["park_s"] < 25, "%.0f s" % n["park_s"])
@@ -403,6 +416,7 @@ def main():
     d.g.world("set_time", {"time": 1200}, timeout_ms=8000)
     d.say("props")
     if d.seat():
+        d.calm()
         medical = "go %s %s %s" % MEDICAL
         if "turns" in legs:
             d.drive("turns", EAST, medical, 150, shots=(4, 12))
