@@ -76,7 +76,7 @@ namespace Yesla
             Autopilot.Reset();
             Parking.Reset();
             Summon.Reset();
-            PathFollower.Reset();
+            Driver.Reset();
             RoadRouter.Reset();
             Vehicle.Sentry.Reset();
             Vehicle.Fleet.Reset();
@@ -121,8 +121,7 @@ namespace Yesla
 #endif
             // After VehicleAgent.LateUpdate has written its overrides; reads the driver's own input for a takeover.
             Autopilot.LateTick();
-            Parking.LateTick();
-            PathFollower.LateTick();
+            Driver.LateTick();
             Vehicle.MovingParts.LateTick();
             Visual.Viz.LateTick();
 #if DEBUG

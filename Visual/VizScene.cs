@@ -306,7 +306,6 @@ namespace Yesla.Visual
         private static void PlaceSpots(LandVehicle car, Vector3 pos)
         {
             ParkTarget planned = Autopilot.PlannedSpot;
-            if (planned != null && planned.Kerb) planned = null;
             bool near = planned != null && Flat(planned.Centre - pos).magnitude < SpotsNearPlanned;
             bool crawl = Mathf.Abs(car.Speed_Kmh) < SpotsBelowKmh;
             Spots.Clear();

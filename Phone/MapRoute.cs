@@ -5,16 +5,16 @@ using UnityEngine;
 namespace Yesla.Phone
 {
     /// <summary>
-    /// The route on the phone map: the road AI's path from the car to its destination, thinned to a polyline the
+    /// The route on the phone map: the driver's way from the car to its destination, thinned to a polyline the
     /// page can draw as a handful of line pieces.
     ///
-    /// The polyline is taken once per path and only replaced when the road AI plans a new one. Between those, only
+    /// The polyline is taken once per path and only replaced when the driver plans a new one. Between those, only
     /// <see cref="At"/> moves - the first point the car has not reached - so the page shortens the line under the
     /// car by moving pieces instead of building new ones, and Sideload repaints instead of rebuilding the page.
     /// </summary>
     internal static class MapRoute
     {
-        /// <summary>How far, in metres, the drawn line may stray from the road AI's path.</summary>
+        /// <summary>How far, in metres, the drawn line may stray from the driver's way.</summary>
         private const float Tolerance = 1.5f;
         private const int MaxPoints = 90;
         private static readonly List<Vector3> Raw = new List<Vector3>();
@@ -22,33 +22,27 @@ namespace Yesla.Phone
 
         private static readonly List<Vector3> Points = new List<Vector3>();
         private static readonly List<double> Map = new List<double>();
-        private static System.IntPtr _path;
-        private static int _pathCount;
-        private static Vector3 _pathEnd;
+        private static List<Vector3> _way;
 
         /// <summary>Changes whenever the drawn polyline is replaced.</summary>
         internal static int Revision { get; private set; }
         /// <summary>Index of the first polyline point the car has not passed yet; 0 when there is no route.</summary>
         internal static int At { get; private set; }
 
-        /// <summary>Follow <paramref name="car"/>'s current road AI path. Cheap when the path is unchanged.</summary>
+        /// <summary>Follow <paramref name="car"/>'s current way. Cheap when the path is unchanged.</summary>
         internal static void Update(LandVehicle car)
         {
-            var agent = car != null ? car.Agent : null;
-            var path = agent != null && agent.AutoDriving ? agent.path : null;
-            var vp = path != null ? path.vectorPath : null;
+            List<Vector3> vp = Yesla.Driving.Driver.Route(car, out _);
             if (vp == null || vp.Count < 2)
             {
-                if (Points.Count > 0) Clear("the road AI has no path");
+                if (Points.Count > 0) Clear("nobody drives the car");
                 return;
             }
 
-            Vector3 end = vp[vp.Count - 1];
-            if (path.Pointer != _path || vp.Count != _pathCount || (end - _pathEnd).sqrMagnitude > 1f)
+            // The list stays the same for a whole route; that points in it move by a metre or two does not show on a map.
+            if (vp != _way)
             {
-                _path = path.Pointer;
-                _pathCount = vp.Count;
-                _pathEnd = end;
+                _way = vp;
                 Take(vp, car.transform.position);
             }
             At = Passed(car.transform.position);
@@ -59,8 +53,7 @@ namespace Yesla.Phone
             if (Points.Count == 0) return;
             Points.Clear();
             Map.Clear();
-            _path = System.IntPtr.Zero;
-            _pathCount = 0;
+            _way = null;
             At = 0;
             Revision++;
             Core.Log.Msg("[MapRoute] route cleared: " + why + ".");
@@ -75,7 +68,7 @@ namespace Yesla.Phone
             j.CloseArray().Close();
         }
 
-        private static void Take(Il2CppSystem.Collections.Generic.List<Vector3> vp, Vector3 from)
+        private static void Take(List<Vector3> vp, Vector3 from)
         {
             Points.Clear();
             Map.Clear();
@@ -153,7 +146,7 @@ namespace Yesla.Phone
             return best + 1;
         }
 
-        private static int ClosestSegment(Il2CppSystem.Collections.Generic.List<Vector3> vp, Vector3 from)
+        private static int ClosestSegment(List<Vector3> vp, Vector3 from)
         {
             int best = 0;
             float bestD = float.MaxValue;

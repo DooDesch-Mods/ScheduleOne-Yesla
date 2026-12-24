@@ -83,8 +83,8 @@ namespace Yesla.Vehicle
             if (Autopilot.State == DriveState.Parking)
             {
                 _lastSide = 0;
-                ParkTarget spot = Parking.Current;
-                if (spot == null || Parking.Settling) return 0;
+                ParkTarget spot = Driver.Of(car)?.Spot;
+                if (spot == null) return 0;
                 Vector3 right = Vector3.Cross(Vector3.up, Flat(car.transform.forward).normalized);
                 float aside = Vector3.Dot(Flat(spot.Centre - car.transform.position), right);
                 return Mathf.Abs(aside) > SpotAside ? (aside > 0f ? 1 : -1) : 0;
@@ -107,11 +107,10 @@ namespace Yesla.Vehicle
             return 0;
         }
 
-        /// <summary>The side of the first turn on the road AI's path within the warning distance, or 0.</summary>
+        /// <summary>The side of the first turn on the way within the warning distance, or 0.</summary>
         private static int TurnAhead(LandVehicle car)
         {
-            var agent = car.Agent;
-            var vp = agent != null && agent.AutoDriving && agent.path != null ? agent.path.vectorPath : null;
+            var vp = Driver.Route(car, out _);
             if (vp == null || vp.Count < 2) return 0;
             Vector3 pos = car.transform.position;
             int seg = 0;

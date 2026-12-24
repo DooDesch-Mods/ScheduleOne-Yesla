@@ -69,7 +69,6 @@ namespace Yesla.Driving
             agent.TargetLocation = location;
             agent.AutoDriving = true;
             agent.storedNavigationCallback = callback;
-            AgentSense.EnableSensors(agent);
             vehicle.OverrideMaxSteerAngle(35f);
             vehicle.overrideControls = true;
             agent.currentNavigationSettings = settings;

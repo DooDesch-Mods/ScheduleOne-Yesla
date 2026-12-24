@@ -18,7 +18,7 @@ namespace Yesla.Profiling
             p.Text(() =>
             {
                 var car = Autopilot.CurrentCar();
-                return car == null ? "no Yesla driven" : "follower: " + PathFollower.LastLineFor(car);
+                return car == null ? "no Yesla driven" : "driver: " + Driver.Describe(car);
             });
             p.Log();
         }

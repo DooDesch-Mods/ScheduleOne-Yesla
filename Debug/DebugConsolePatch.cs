@@ -234,12 +234,11 @@ namespace Yesla.Debugging
                     case "path":
                     {
                         LandVehicle car = Autopilot.CurrentCar();
-                        var path = car?.Agent?.path;
-                        if (path == null || path.vectorPath == null) { Say("no path"); break; }
+                        List<Vector3> pts = Driver.Route(car, out _);
+                        if (pts == null) { Say("no path"); break; }
                         int from = 0, count = 40;
                         if (parts.Length > 2) int.TryParse(parts[2], out from);
                         if (parts.Length > 3) int.TryParse(parts[3], out count);
-                        var pts = path.vectorPath;
                         var sb = new System.Text.StringBuilder("path " + pts.Count + " pts:");
                         for (int i = Math.Max(0, from); i < Math.Min(pts.Count, from + count); i++)
                         {
@@ -257,17 +256,23 @@ namespace Yesla.Debugging
 
                     case "feel":
                     {
-                        // 'feel x z dx dz' reports what the lane line's kerb feeler finds at a point, facing (dx, dz).
-                        if (parts.Length < 6
+                        // 'feel x z' reports what the driver's map knows about the ground around a point, 25 cm a cell.
+                        if (parts.Length < 4
                             || !float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float fx)
-                            || !float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float fz)
-                            || !float.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float dx)
-                            || !float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out float dz))
-                        { Say("usage: yesla feel <x> <z> <dx> <dz>"); break; }
-                        Vector3 at = new Vector3(fx, 50f, fz);
-                        if (Physics.Raycast(at, Vector3.down, out RaycastHit top, 100f, ~0, QueryTriggerInteraction.Ignore)) at.y = top.point.y + 0.3f;
-                        else { Say("feel: no ground at " + fx + "," + fz); break; }
-                        Say("feel " + at.ToString("F1") + ": " + Driving.LaneLine.Describe(at, new Vector3(dx, 0f, dz)));
+                            || !float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float fz))
+                        { Say("usage: yesla feel <x> <z>"); break; }
+                        float fy = Player.Local.transform.position.y;
+                        var map = new System.Text.StringBuilder("feel " + fx.ToString("F1", CultureInfo.InvariantCulture) + "," + fz.ToString("F1", CultureInfo.InvariantCulture) + " (# solid, o hole, else cm):");
+                        for (int row = 4; row >= -4; row--)
+                        {
+                            map.Append('\n');
+                            for (int col = -8; col <= 8; col++)
+                            {
+                                GroundMap.Spot g = GroundMap.At(fx + col * GroundMap.Cell, fz + row * GroundMap.Cell, fy);
+                                map.Append((g.Solid ? "#" : g.Hole ? "o" : (g.Height * 100f).ToString("F0", CultureInfo.InvariantCulture)).PadLeft(6));
+                            }
+                        }
+                        Say(map.ToString());
                         break;
                     }
 
@@ -360,7 +365,7 @@ namespace Yesla.Debugging
                     case "profile":
                         if (parts.Length > 2 && DriveProfile.Select(parts[2]) == null) { Say("profile: unknown '" + parts[2] + "' - chill, standard or madmax."); break; }
                         Say("profile: " + DriveProfile.Current.Label + " (" + DriveProfile.Current.Id + ")"
-                            + (Autopilot.DrivenCar != null ? ", running drive " + (PathFollower.ProfileFor(Autopilot.DrivenCar)?.Label ?? "none") : ""));
+                            + (Autopilot.DrivenCar != null ? ", running drive " + (Driver.Of(Autopilot.DrivenCar)?.Order.Profile.Label ?? "none") : ""));
                         break;
 
                     case "zones":
@@ -471,24 +476,16 @@ namespace Yesla.Debugging
 
                     case "park":
                     {
-                        // 'park' parks the car the player sits in at the nearest free lot spot, 'park kerb' at the kerb,
-                        // 'park state' reports the manoeuvre.
-                        string arg = parts.Length > 2 ? parts[2].ToLowerInvariant() : "";
-                        if (arg == "state") { Say(Parking.Describe()); break; }
+                        // 'park' parks the car the player sits in at the best free lot spot nearby, 'park state' reports it.
                         LandVehicle car = Autopilot.CurrentCar();
                         if (car == null) { Say("park: not in a car"); break; }
-                        string none = "kerb";
-                        ParkTarget target = arg == "kerb" ? Parking.Kerb(car) : Parking.Find(car, car.transform.position, out none);
-                        if (target == null) { Say("park: " + none); break; }
-                        Parking.Forget();
-                        Parking.Start(car, target, (ok, why) =>
+                        if (parts.Length > 2 && parts[2] == "state") { Say("park: " + Driver.Describe(car)); break; }
+                        Driver.Start(new DriveOrder
                         {
-                            ParkTarget next = Parking.TakeNext();
-                            if (next != null) Say("park: the next spot is " + next.Label + "; only Assisted Driving drives there");
-                            car.overrideControls = false;
-                            Core.Log.Msg("[Park] console manoeuvre " + (ok ? "done" : "failed") + ": " + why + ".");
+                            Car = car, Who = "Console", Profile = DriveProfile.Current, Target = car.transform.position, ParkRadius = 60f,
+                            Done = (end, why) => Core.Log.Msg("[Park] console: " + end + ", " + why + "."),
                         });
-                        Say("park: towards " + target.Label + " at " + target.Centre.ToString("F1"));
+                        Say("park: looking for a spot");
                         break;
                     }
 
@@ -1009,7 +1006,7 @@ namespace Yesla.Debugging
         {
             at = Vector3.zero; yaw = 0f;
             LandVehicle car = Autopilot.CurrentCar();
-            var pts = car?.Agent?.path?.vectorPath;
+            List<Vector3> pts = Driver.Route(car, out _);
             if (pts == null || pts.Count < 2) return false;
             int seg = 0;
             float best = float.MaxValue;
@@ -1075,7 +1072,7 @@ namespace Yesla.Debugging
             sb.Append(" override=").Append(car.overrideControls);
             sb.Append(" reversing=").Append(a.IsReversing).Append("/").Append(a.reverseCoroutine != null);
             sb.Append(" kinematic=").Append(a.KinematicMode);
-            sb.Append(" follower=[").Append(PathFollower.LastLineFor(Autopilot.DrivenCar)).Append("]");
+            sb.Append(" driver=[").Append(Driver.Describe(car)).Append("]");
             sb.Append(" targetSteer=").Append(a.targetSteerAngle_Normalized.ToString("F2", ci));
             sb.Append(" turn(min/range/thr/div)=").Append(a.minTurningSpeed.ToString("F0", ci)).Append("/")
               .Append(a.turnSpeedReductionRange.ToString("F0", ci)).Append("/").Append(a.minTurnSpeedReductionAngleThreshold.ToString("F0", ci))
@@ -1089,27 +1086,6 @@ namespace Yesla.Debugging
             }
             catch (Exception e) { sb.Append(" reduction=threw " + e.GetType().Name); }
             sb.Append(" obstacleMode=").Append(a.Flags.ObstacleMode).Append(" ignoreLights=").Append(a.Flags.IgnoreTrafficLights);
-            var p = a.path;
-            if (p != null && p.vectorPath != null && p.vectorPath.Count > 0)
-            {
-                Vector3 end = p.vectorPath[p.vectorPath.Count - 1];
-                sb.Append(" path=").Append(p.vectorPath.Count).Append("pts end=").Append(end.ToString("F0"))
-                  .Append(" toEnd=").Append(Vector3.Distance(car.transform.position, end).ToString("F0", ci));
-                try
-                {
-                    Vector3 pos = car.transform.position;
-                    Vector3 closest = PathUtility.GetClosestPointOnPath(p, pos, out int si, out int ei, out float lerp);
-                    Vector3 ahead = PathUtility.GetAheadPoint(p, pos, 10f);
-                    sb.Append(" closest=").Append(closest.ToString("F1")).Append(" #").Append(si).Append(" off=")
-                      .Append(Vector3.Distance(pos, closest).ToString("F1", ci))
-                      .Append(" ahead10=").Append(ahead.ToString("F1"))
-                      .Append(" angleToAhead=").Append(Vector3.SignedAngle(car.transform.forward, ahead - pos, Vector3.up).ToString("F0", ci))
-                      .Append(" fwd=").Append(car.transform.forward.ToString("F2"));
-                }
-                catch (Exception e) { sb.Append(" closest=threw " + e.GetType().Name + ": " + e.Message); }
-            }
-            else sb.Append(" path=none");
-            sb.Append(AgentSense.Describe(a));
             return sb.ToString();
         }
 

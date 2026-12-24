@@ -20,7 +20,7 @@ namespace Yesla.Visual
     }
 
     /// <summary>
-    /// The blue route band and the next manoeuvre, from the path the road AI is following. The band is as wide as the
+    /// The blue route band and the next manoeuvre, from the way the car drives. The band is as wide as the
     /// car, starts at its front bumper, runs a fixed distance ahead and fades out over its last stretch; the next turn
     /// is the first bend of more than 40 degrees over 15 m of road.
     /// </summary>
@@ -36,7 +36,7 @@ namespace Yesla.Visual
         private static readonly List<Vector3> Strip = new List<Vector3>();
 
         private static readonly List<Vector3> Pts = new List<Vector3>();
-        /// <summary>How far the car is along the road AI's path from its first point; the turn samples sit on a grid
+        /// <summary>How far the car is along its way from its first point; the turn samples sit on a grid
         /// counted from there, so they stay put on the road while the car moves.</summary>
         private static float _carAlong;
 
@@ -55,9 +55,7 @@ namespace Yesla.Visual
             info.Destination = (autopilotCar || Autopilot.State == DriveState.Ready) && Autopilot.Destination.HasValue ? Autopilot.DestinationLabel : string.Empty;
 
             Pts.Clear();
-            var agent = car.Agent;
-            var path = agent != null && agent.AutoDriving ? agent.path : null;
-            var vp = path != null ? path.vectorPath : null;
+            List<Vector3> vp = Driver.Route(car, out _);
             if (vp != null && vp.Count >= 2)
             {
                 Vector3 pos = car.transform.position;
@@ -256,7 +254,7 @@ namespace Yesla.Visual
             return along;
         }
 
-        private static int Closest(Il2CppSystem.Collections.Generic.List<Vector3> vp, Vector3 p, out float t)
+        private static int Closest(List<Vector3> vp, Vector3 p, out float t)
         {
             int best = 0;
             float bestD = float.MaxValue;

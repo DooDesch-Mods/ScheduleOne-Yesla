@@ -4,7 +4,8 @@ Drives fixed routes with Assisted Driving, records every frame with `yesla trace
     pwsh -File Workspace/tools/session/session.ps1 -Build <worktree> -Check <this file>
     python drive_check.py --slot mptest2 --label before --only turns,parked
 
-Legs: turns (start to a parking space), long (across town), parked (a car stands in the lane), person (someone stands on
+Legs: turns (start to a parking space), tight (three starts beside a lamp), police (a traffic stop on the way), madmax
+(turns with that profile), summon (the empty car comes to a player far away), stays (somebody who never moves aside), long (across town), parked (a car stands in the lane), person (someone stands on
 the road, then leaves), takeover (steering ends the drive, engaging without a destination is refused).
 Writes tests/out/<label>-<leg>.csv, <label>.json with all numbers and screenshots. PASS or FAIL per check, exit 1 on FAIL.
 `--compare before.json` prints both runs side by side. Needs a Debug build of Yesla and a loaded save.
@@ -34,7 +35,9 @@ MEDICAL = (120.0, 0.0, 57.0)
 EAST = "50 0.8 9.5 90"
 NORTH = "33 0.8 15 0"
 ELSEWHERE = "-18 0.8 62 0"
-LEGS = ["turns", "long", "parked", "person", "takeover", "texts", "ui"]
+# Beside a street lamp and a tree, across the lane: x y z yaw.
+TIGHT = "39.32 -0.89 3.29 201.3"
+LEGS = ["turns", "long", "parked", "person", "stays", "tight", "police", "madmax", "summon", "takeover", "texts", "ui"]
 # Seams of the bridge and the road touch the underbody; they are counted apart from real collisions.
 GROUND = re.compile(r"Road|Terrain|bridge|SideWalk", re.I)
 
@@ -136,7 +139,7 @@ class Drive:
         answer = self.g.run("yesla " + command, settle_ms=settle, max_wait_ms=9000)
         body = (answer.get("result") or answer) if isinstance(answer, dict) else {}
         text = [l.get("text", "") for l in body.get("lines", [])]
-        text = [l for l in text if re.match(r"\[(Yesla|Autopilot|Parking|PathFollower)\]", l)]
+        text = [l for l in text if re.match(r"\[(Yesla|Autopilot|Driver|Chassis|Summon)\]", l)]
         print("  > yesla %s\n%s" % (command, "\n".join("      " + l[:260] for l in text[-6:])), flush=True)
         return "\n".join(text)
 
@@ -177,6 +180,7 @@ class Drive:
         if place:
             self.say("place " + place, 1500)
         self.say(dest)
+        mark = self.mark()
         self.say("trace start " + leg, 200)
         engaged = self.say("engage", 1200)
         if not self.check(leg + ": engages", "engaged." in engaged, engaged[-200:]):
@@ -191,7 +195,7 @@ class Drive:
                 self.shot("%s-%ds" % (leg, shots.pop(0)))
                 continue
             state = self.g.run("yesla state", settle_ms=150, max_wait_ms=5000)
-            m = re.search(r"state=(\w+).*?last=(.*?)(?: autoDriving|\"|$)", json.dumps(state))
+            m = re.search(r"state=(\w+).*?last=(.*?)(?: driver=|\"|$)", json.dumps(state))
             now = m and m.group(1)
             if now not in ("Driving", "Parking", None):
                 end = "%s: %s" % (now, m.group(2) or "")
@@ -206,13 +210,54 @@ class Drive:
         self.check(leg + ": arrives", end.startswith("Arrived"), end)
         if n.get("frames") is None:
             self.check(leg + ": hits nothing", n["hits"] == 0, "%d hits, hardest %.1f m/s, %s" % (n["hits"], n["hardest_hit_ms"], n["hit_what"]))
-            self.check(leg + ": keeps to its line", n["cte_max"] < 1.5 or leg == "parked", "rms %.2f m, worst %.2f m" % (n["cte_rms"], n["cte_max"]))
+            self.check(leg + ": keeps to its line", n["cte_max"] < 0.9, "rms %.2f m, worst %.2f m" % (n["cte_rms"], n["cte_max"]))
             self.check(leg + ": steers calmly", n["steer_reversals_per_min"] < 25, "%.0f reversals a minute" % n["steer_reversals_per_min"])
             self.check(leg + ": pedal is calm", n["pedal_flips_per_min"] < 25, "%.0f changes between power and brake a minute" % n["pedal_flips_per_min"])
-            self.check(leg + ": brakes softly", n["hardest_brake"] > -6, "%.1f m/s2" % n["hardest_brake"])
+            self.check(leg + ": brakes softly", n["hardest_brake"] > -3.8 or leg == "madmax", "%.1f m/s2" % n["hardest_brake"])
             self.check(leg + ": stays off the pavement", n["walk_s"] < 0.5, "%.1f s" % n["walk_s"])
+            self.check(leg + ": keeps to red lights", "over a red light" not in self.tail(mark), "")
+            self.check(leg + ": parks quickly", n["park_s"] < 25, "%.0f s" % n["park_s"])
             self.check(leg + ": is never teleported", n["teleports"] == 0, n["teleports"])
         return n
+
+    def mark(self):
+        return os.path.getsize(self.g.log_path())
+
+    def tail(self, mark):
+        with open(self.g.log_path(), "rb") as handle:
+            handle.seek(mark)
+            return handle.read().decode("utf-8", "replace")
+
+    def police(self, rig):
+        """An officer wants to search the car while it drives."""
+        time.sleep(5)
+        said = str(self.g.run("chassis stop start", settle_ms=500, max_wait_ms=6000))
+        print("  " + said[:600], flush=True)
+        time.sleep(5)
+        self.shot("police-stopped")
+
+    def summon(self):
+        """The empty car drives a long way to a player who stands far off; it must stay awake and arrive."""
+        print("\n== summon", flush=True)
+        self.say("place " + ELSEWHERE, 1500)
+        mark = self.mark()
+        self.say("trace start summon", 200)
+        self.say("exit", 1500)
+        self.say("tp 105 1 50", 2500)
+        self.say("summon", 1500)
+        begun = time.time()
+        while time.time() - begun < 200:
+            time.sleep(3)
+            m = re.search(r"\[Summon\] my .*: (Arrived|Failed|Off)(.*)", self.tail(mark))
+            if m:
+                break
+        self.shot("summon-end")
+        n = numbers(load(self.stop_trace("summon")))
+        self.data["summon"] = n
+        print("  " + json.dumps(n, ensure_ascii=False), flush=True)
+        self.check("summon: arrives", m and m.group(1) == "Arrived", m.group(0) if m else "still coming after 200 s")
+        self.check("summon: hits nothing", n.get("hits", 1) == 0, n.get("hit_what"))
+        self.say("enter", 2500)
 
     def takeover(self):
         print("\n== takeover", flush=True)
@@ -309,6 +354,29 @@ def main():
             n = d.drive("person", EAST, medical, 150, after=person)
             if n:
                 d.check("person: is not run over", not any("npc" in h.lower() or "player" in h.lower() for h in n.get("hit_what", [])), n.get("hit_what"))
+        if "stays" in legs:
+            n = d.drive("stays", EAST, medical, 150, after=lambda r: r.on_route("person 30", "stands at"), shots=(12, 18, 22))
+            d.say("person off", 200)
+        if "tight" in legs:
+            for i in range(3):
+                d.drive("tight%d" % (i + 1), TIGHT, medical, 150, shots=(3,) if i == 0 else ())
+        if "police" in legs:
+            mark = d.mark()
+            d.drive("police", EAST, "go prop bungalow", 60, after=d.police)
+            said = d.tail(mark)
+            d.check("police: stops for the officer", "wants to search the car" in said, "")
+            rows = [r for r in load(os.path.join(OUT, d.label + "-police.csv")) if not r["hit"]]
+            held = [r for r in rows if r["why"] == "police"]
+            still = next((r for r in held if abs(r["kmh"]) < 1), None)
+            if d.check("police: stands within 6 s", still and still["t"] - held[0]["t"] < 6, "%.1f s" % (still["t"] - held[0]["t"]) if still else "never stood"):
+                rolled = max(math.dist((r["x"], r["z"]), (still["x"], still["z"])) for r in held if r["t"] >= still["t"])
+                d.check("police: does not roll on", rolled < 1, "%.2f m" % rolled)
+        if "madmax" in legs:
+            d.say("profile madmax")
+            d.drive("madmax", EAST, medical, 120, shots=(4,))
+            d.say("profile standard")
+        if "summon" in legs:
+            d.summon()
         if "takeover" in legs:
             d.takeover()
         if "texts" in legs:

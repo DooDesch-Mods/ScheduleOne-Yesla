@@ -65,7 +65,7 @@ namespace Yesla.Driving
             if (_disabled) return true;
             try
             {
-                DriveProfile profile = PathFollower.ProfileForRoadSeeker(__instance.Pointer);
+                DriveProfile profile = Driver.ProfileForRoadSeeker(__instance.Pointer);
                 if (profile == null) return true;
 
                 RoadGraph g = GraphFor(__instance);
@@ -172,7 +172,7 @@ namespace Yesla.Driving
                 {
                     Vector3 a = g.Pos[i], b = g.Pos[to[k]];
                     g.Len[i][k] = Vector3.Distance(a, b);
-                    g.ZoneKmh[i][k] = SpeedPlanner.ZoneKmh((a + b) * 0.5f);
+                    g.ZoneKmh[i][k] = ZoneKmh((a + b) * 0.5f);
                 }
                 g.Edges += to.Count;
             }
@@ -307,6 +307,15 @@ namespace Yesla.Driving
             float len = d.magnitude;
             if (len < 0.001f) return false;
             return b.IntersectRay(new Ray(a, d / len), out float t) && t <= len;
+        }
+
+        /// <summary>The speed limit at a point in km/h: the speed zone's, or the unmarked-road speed.</summary>
+        private static float ZoneKmh(Vector3 at)
+        {
+            var zones = Il2CppScheduleOne.Vehicles.SpeedZone.speedZones;
+            for (int i = 0; zones != null && i < zones.Count; i++)
+                if (zones[i] != null && zones[i].col != null && zones[i].col.bounds.Contains(at)) return zones[i].speed;
+            return Il2CppScheduleOne.Vehicles.AI.VehicleAgent.UnmarkedSpeed;
         }
 
         /// <summary>Forgets the graph; the world is going away.</summary>

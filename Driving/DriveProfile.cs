@@ -22,37 +22,53 @@ namespace Yesla.Driving
         internal float LateralAccel;
         /// <summary>Deceleration in m/s² the planner brakes with ahead of a bend, an obstacle or the destination.</summary>
         internal float BrakeDecel;
-        /// <summary>Metres kept to a stopped car or person ahead.</summary>
+        /// <summary>Strongest acceleration in m/s², and how fast braking and accelerating may build up, in m/s³.</summary>
+        internal float Accel, Jerk;
+        /// <summary>Metres kept to a standing car ahead, and to a red light's line.</summary>
         internal float StopGap;
+        /// <summary>Room kept between the body and the kerb on the road, in metres.</summary>
+        internal float KerbGap;
 
-        internal bool IgnoreTrafficLights;
+        /// <summary>Red lights are driven through when nobody is near the junction.</summary>
+        internal bool RunsRed;
 
-        /// <summary>Waiting this long behind a parked car or a bin starts a bypass.</summary>
-        internal float WaitBeforeBypass;
-        /// <summary>A car in traffic is waited for this long before the car passes it.</summary>
-        internal float WaitBehindTraffic;
+        /// <summary>Seconds behind a standing car or a thing before the car goes round it, and behind a car in traffic.</summary>
+        internal float WaitBehindParked, WaitBehindTraffic;
+        /// <summary>Somebody in the way: seconds until the horn, until the car goes round them, and how fast it does.</summary>
+        internal float PersonHorn, PersonWait, PersonKmh;
+
+        /// <summary>Speed of a manoeuvre forwards and backwards.</summary>
+        internal float ManoeuvreKmh, ReverseKmh;
+        /// <summary>Parking that takes longer than this ends in a simpler spot.</summary>
+        internal float ParkSeconds;
 
         internal static readonly DriveProfile Chill = new DriveProfile
         {
             Id = "chill", Label = "Chill",
-            LateralAccel = 2.0f, BrakeDecel = 2.5f, StopGap = 6f,
-            WaitBeforeBypass = 4f, WaitBehindTraffic = 25f,
+            LateralAccel = 2.0f, BrakeDecel = 2.0f, Accel = 1.6f, Jerk = 2.5f, StopGap = 4f, KerbGap = 0.3f,
+            WaitBehindParked = 4f, WaitBehindTraffic = 25f,
+            PersonHorn = 4f, PersonWait = 10f, PersonKmh = 5f,
+            ManoeuvreKmh = 8f, ReverseKmh = 5f, ParkSeconds = 30f,
         };
 
         internal static readonly DriveProfile Standard = new DriveProfile
         {
             Id = "standard", Label = "Standard",
-            LateralAccel = 3.0f, BrakeDecel = 3.5f, StopGap = 5f,
-            WaitBeforeBypass = 4f, WaitBehindTraffic = 25f,
+            LateralAccel = 2.8f, BrakeDecel = 2.6f, Accel = 2.4f, Jerk = 5f, StopGap = 3.5f, KerbGap = 0.25f,
+            WaitBehindParked = 2f, WaitBehindTraffic = 25f,
+            PersonHorn = 3f, PersonWait = 10f, PersonKmh = 5f,
+            ManoeuvreKmh = 9f, ReverseKmh = 6f, ParkSeconds = 20f,
         };
 
         internal static readonly DriveProfile MadMax = new DriveProfile
         {
             Id = "madmax", Label = "Mad Max",
             NoLimit = true, MaxKmh = 200f,
-            LateralAccel = 4.2f, BrakeDecel = 4.0f, StopGap = 4f,
-            IgnoreTrafficLights = true,
-            WaitBeforeBypass = 1.5f, WaitBehindTraffic = 5f,
+            LateralAccel = 4.2f, BrakeDecel = 4.0f, Accel = 4.5f, Jerk = 14f, StopGap = 2.5f, KerbGap = 0.15f,
+            RunsRed = true,
+            WaitBehindParked = 0.5f, WaitBehindTraffic = 5f,
+            PersonHorn = 0.5f, PersonWait = 3f, PersonKmh = 12f,
+            ManoeuvreKmh = 13f, ReverseKmh = 9f, ParkSeconds = 12f,
         };
 
         internal static readonly DriveProfile[] All = { Chill, Standard, MadMax };
@@ -77,7 +93,7 @@ namespace Yesla.Driving
             Config.Preferences.DriveProfileId = p.Id;
             Core.Log.Msg("[Profile] drive profile set to " + p.Label + ".");
             // A drive in progress switches at once; the route it is on stays.
-            if (Autopilot.DrivenCar != null) PathFollower.ChangeProfile(Autopilot.DrivenCar, p);
+            if (Autopilot.DrivenCar != null) Driver.ChangeProfile(Autopilot.DrivenCar, p);
             return p;
         }
     }
