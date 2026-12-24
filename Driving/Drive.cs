@@ -869,8 +869,9 @@ namespace Yesla.Driving
                 default: room -= _phase == Phase.Move ? 0.8f : _profile.StopGap + 0.7f * h.Speed; break;
             }
             if (_phase == Phase.Move && h.Kind == HazardKind.Person) room += PersonGap - 1f;
-            // Cross traffic that would need a full brake is already past the point where stopping helps.
-            if (h.Kind == HazardKind.Crossing && v * v / (2f * MathF.Max(0.1f, room)) > HardBrake) return float.MaxValue;
+            // Cross traffic that would need a full brake is already past the point where stopping helps. A car that
+            // manoeuvres can always stop.
+            if (h.Kind == HazardKind.Crossing && _phase != Phase.Move && v > 2.5f && v * v / (2f * MathF.Max(0.1f, room)) > HardBrake) return float.MaxValue;
             return StopIn(room, h.Speed, v, h.What);
         }
 
