@@ -14,7 +14,7 @@ namespace Yesla.Driving
     internal sealed class CarControl
     {
         private const float BodyBrakeBelow = 1.25f;      // m/s, just above the game's 4 km/h
-        private const float WheelRate = 110f;            // degrees a second
+        internal const float WheelRate = 110f;            // degrees a second
         private const float Coast = 0.35f;               // m/s² that are let go instead of touching a pedal
         private const float Rolling = 1.3f;              // m/s² the car loses with no pedal at all, where learning starts
         private const float Learn = 0.8f;                // how fast the pedal takes over what the body has to add, per second

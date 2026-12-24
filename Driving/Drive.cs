@@ -878,7 +878,9 @@ namespace Yesla.Driving
             // Cross traffic that would need a full brake is already past the point where stopping helps. A car that
             // manoeuvres can always stop.
             if (h.Kind == HazardKind.Crossing && _phase != Phase.Move && v > 2.5f && v * v / (2f * MathF.Max(0.1f, room)) > HardBrake) return float.MaxValue;
-            return StopIn(room, h.Speed, v, h.What);
+            // Part of the gap may go before a full brake is called for: standing a little close beats throwing people about.
+            float spare = h.Kind == HazardKind.Person ? 1.2f : h.Kind == HazardKind.Parked || h.Kind == HazardKind.Traffic ? 2f : 0f;
+            return StopIn(room, h.Speed, v, h.What, _phase == Phase.Move ? 0f : spare);
         }
 
         /// <summary>
@@ -961,8 +963,10 @@ namespace Yesla.Driving
         }
 
         /// <summary>The acceleration to be down to <paramref name="to"/> m/s in <paramref name="room"/> metres.</summary>
-        private float StopIn(float room, float to, float v, string what)
+        private float StopIn(float room, float to, float v, string what, float spare = 0f)
         {
+            float must = room > 0f ? (v * v - to * to) / (2f * room) : float.MaxValue;
+            if (spare > 0f && v > to && must > _profile.BrakeDecel) room = MathF.Min(room + spare, (v * v - to * to) / (2f * _profile.BrakeDecel));
             float soft = _profile.BrakeDecel * 0.85f;
             if (room <= 0.05f) return v > to + 0.2f ? -MathF.Max(soft, MathF.Min(HardBrake, (v - to) * 1.6f)) : MathF.Min(-0.5f, (to - v) * 2f - 0.5f);
             float need = v > to ? (v * v - to * to) / (2f * room) : 0f;

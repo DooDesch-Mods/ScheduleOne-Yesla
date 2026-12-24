@@ -312,7 +312,7 @@ namespace Yesla.Driving
             int dir = 0;
             void Close()
             {
-                if (poses.Count > 1) Tracks.Add(Track.From(poses, bends, y, dir, dir > 0 ? _forward : _backward));
+                if (poses.Count > 1) Tracks.Add(Track.From(poses, bends, y, dir, dir > 0 ? _forward : _backward, _car.Wheelbase));
                 if (Tracks.Count > 0) y = Tracks[Tracks.Count - 1].Y[^1];
                 poses.Clear(); bends.Clear();
             }

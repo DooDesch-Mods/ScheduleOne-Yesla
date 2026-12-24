@@ -10,6 +10,9 @@ namespace Yesla.Driving
     /// </summary>
     internal class Track
     {
+        /// <summary>Metres the car may cover while the wheels swing from one bend into the next, and the speed that is always allowed.</summary>
+        private const float SwingMetres = 0.7f, SlowestSwing = 1.1f;
+
         /// <summary>+1 forwards, -1 backwards.</summary>
         internal int Dir = 1;
         internal Pose[] P = Array.Empty<Pose>();
@@ -32,7 +35,7 @@ namespace Yesla.Driving
 
         internal float Length => Count > 0 ? S[Count - 1] : 0f;
 
-        internal static Track From(List<Pose> poses, List<float> bends, float y, int dir, float speed)
+        internal static Track From(List<Pose> poses, List<float> bends, float y, int dir, float speed, float wheelbase)
         {
             int n = poses.Count;
             var t = new Track { Dir = dir, P = poses.ToArray(), K = bends.ToArray(), S = new float[n], Y = new float[n], Limit = new float[n], V = new float[n], Count = n };
@@ -44,6 +47,15 @@ namespace Yesla.Driving
                 if (!g.Hole && !g.Solid) y = g.Height;
                 t.Y[i] = y;
                 t.Limit[i] = speed;
+            }
+            // Where one bend follows another the wheels need a moment to swing over, and the car leaves the way meanwhile.
+            for (int i = 1; i < n; i++)
+            {
+                float swing = MathF.Abs(MathF.Atan(wheelbase * t.K[i]) - MathF.Atan(wheelbase * t.K[i - 1])) * 57.3f;
+                if (swing < 8f) continue;
+                float slow = MathF.Max(SlowestSwing, SwingMetres * CarControl.WheelRate / swing);
+                for (int m = 0; m < n; m++)
+                    if (t.S[m] > t.S[i] - 0.5f && t.S[m] < t.S[i] + SwingMetres) t.Limit[m] = MathF.Min(t.Limit[m], slow);
             }
             t.End = t.Length;
             return t;
