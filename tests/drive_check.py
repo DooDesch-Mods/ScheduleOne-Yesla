@@ -38,7 +38,7 @@ NORTH = "33 0.8 15 0"
 ELSEWHERE = "-18 0.8 62 0"
 # Off the road between three trees, a hand's breadth beside one trunk, facing away from the lane: x y z yaw.
 TIGHT = "40.74 0.9 4.45 201.3"
-LEGS = ["turns", "long", "parked", "wreck", "person", "stays", "tight", "police", "madmax", "summon", "takeover", "texts", "ui", "juice", "car"]
+LEGS = ["turns", "long", "parked", "wreck", "person", "stays", "tight", "police", "madmax", "summon", "takeover", "texts", "ui", "juice", "car", "clip"]
 # Seams of the bridge and the road touch the underbody; they are counted apart from real collisions.
 GROUND = re.compile(r"Road|Terrain|bridge|SideWalk", re.I)
 
@@ -187,6 +187,22 @@ class Drive:
             for name, eye in views.items():
                 self.cam(["cam", "shot", "--eye"] + [str(v) for v in eye] + ["--target", "-18", "0.7", "62", "--sight", "off", "--hud", "hide", "--settle", "12"], "car-%s-%s" % (hour, name))
         self.say("put off", 200)
+
+    def clip(self, dest):
+        """Saves the frames of one drive around the first corner; they become a film outside of the game."""
+        print("\n== clip", flush=True)
+        self.say("place " + EAST, 1500)
+        self.say(dest)
+        self.say("trace start clip", 200)
+        self.say("engage", 5000)
+        self.say("frames 120", 500)
+        time.sleep(30)
+        self.stop_trace("clip")
+        frames = os.path.join(self.g.root, "UserData", "YeslaFrames")
+        kept = os.path.join(OUT, self.label + "-frames")
+        self.check("clip: saves its frames", os.path.isdir(frames), frames)
+        if os.path.isdir(frames):
+            shutil.copytree(frames, kept, dirs_exist_ok=True)
 
     def cam(self, args, name=None):
         """One call of the workspace's camera tools; with a name the picture is kept under it."""
@@ -521,6 +537,8 @@ def main():
             d.juice()
         if "car" in legs:
             d.closeups()
+        if "clip" in legs:
+            d.clip(medical)
         d.viz(start)
     shutil.copyfile(d.g.log_path(), os.path.join(OUT, a.label + ".log"))
     with open(os.path.join(OUT, a.label + ".json"), "w", encoding="utf-8") as handle:
