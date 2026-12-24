@@ -178,7 +178,7 @@ class Drive:
         """The car beside a vanilla one, close and from the middle distance, by day and by night."""
         print("\n== car", flush=True)
         self.say("place " + ELSEWHERE, 1500)
-        self.say("put shitbox 9 0 0", 800)
+        self.say("put shitbox at -18 0.8 54.5 0", 1500)
         views = {"front": (-15.2, 1.5, 67.2), "side": (-13.2, 1.5, 62.5), "rear": (-15.4, 1.9, 56.8), "top": (-15.6, 4.6, 59.5),
                  "middle": (-11, 2.4, 76), "far": (-9, 3, 88)}
         for hour in ("1200", "2300"):

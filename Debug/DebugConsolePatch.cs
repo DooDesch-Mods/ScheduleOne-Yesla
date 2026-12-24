@@ -958,7 +958,7 @@ namespace Yesla.Debugging
                     case "put":
                     {
                         // 'put <code> <metres> [side] [turn]' spawns a standing car that far down the current route, shifted to the
-                        // right by [side] and turned by [turn] degrees; 'put off' removes them.
+                        // right by [side] and turned by [turn] degrees; 'put <code> at <x> <y> <z> <yaw>' stands it anywhere; 'put off' removes them.
                         if (parts.Length > 2 && parts[2] == "off")
                         {
                             int gone = 0;
@@ -967,11 +967,21 @@ namespace Yesla.Debugging
                             Say("put: removed " + gone);
                             break;
                         }
-                        if (parts.Length < 4 || !Numbers(parts, 3, 1, out float[] n)) { Say("usage: yesla put <code> <metres> [side] [turn] | off"); break; }
-                        float side = parts.Length > 4 && Numbers(parts, 4, 1, out float[] s) ? s[0] : 0f;
-                        float turn = parts.Length > 5 && Numbers(parts, 5, 1, out float[] tu) ? tu[0] : 0f;
-                        if (!Ahead(n[0], side, out Vector3 at, out float yaw)) { Say("put: no route that long"); break; }
-                        yaw += turn;
+                        Vector3 at;
+                        float yaw;
+                        if (parts.Length == 8 && parts[3] == "at" && Numbers(parts, 4, 4, out float[] where))
+                        {
+                            at = new Vector3(where[0], where[1], where[2]);
+                            yaw = where[3];
+                        }
+                        else
+                        {
+                            if (parts.Length < 4 || !Numbers(parts, 3, 1, out float[] n)) { Say("usage: yesla put <code> <metres> [side] [turn] | <code> at <x> <y> <z> <yaw> | off"); break; }
+                            float side = parts.Length > 4 && Numbers(parts, 4, 1, out float[] s) ? s[0] : 0f;
+                            float turn = parts.Length > 5 && Numbers(parts, 5, 1, out float[] tu) ? tu[0] : 0f;
+                            if (!Ahead(n[0], side, out at, out yaw)) { Say("put: no route that long"); break; }
+                            yaw += turn;
+                        }
                         LandVehicle put = NetworkSingleton<VehicleManager>.Instance.SpawnAndReturnVehicle(parts[2].ToLower(), at + Vector3.up * 0.4f, Quaternion.Euler(0f, yaw, 0f), false);
                         if (put == null) { Say("put: no vehicle '" + parts[2] + "'"); break; }
                         _put.Add(put);
