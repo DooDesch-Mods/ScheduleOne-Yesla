@@ -36,7 +36,7 @@ EAST = "50 0.8 9.5 90"
 NORTH = "33 0.8 15 0"
 ELSEWHERE = "-18 0.8 62 0"
 # Beside a street lamp and a tree, across the lane: x y z yaw.
-TIGHT = "39.32 -0.89 3.29 201.3"
+TIGHT = "39.32 0.89 3.29 201.3"
 LEGS = ["turns", "long", "parked", "person", "stays", "tight", "police", "madmax", "summon", "takeover", "texts", "ui", "juice"]
 # Seams of the bridge and the road touch the underbody; they are counted apart from real collisions.
 GROUND = re.compile(r"Road|Terrain|bridge|SideWalk", re.I)
@@ -58,7 +58,9 @@ def load(path):
 
 def numbers(rows):
     """The key figures of one drive."""
-    hits = [r for r in rows if r["hit"] and not GROUND.search(r["hit"])]
+    touches = [r for r in rows if r["hit"] and not GROUND.search(r["hit"])]
+    # Somebody who walks against the standing car is no collision of the driver's; it is counted on its own.
+    hits = [r for r in touches if abs(r["kmh"]) > 0.5 or r["hitms"] > 1]
     scrapes = sum(1 for r in rows if r["hit"] and GROUND.search(r["hit"]))
     all_frames = [r for r in rows if not r["hit"] and r["state"] in ("Driving", "Parking")]
     f = [r for r in all_frames if r["state"] == "Driving"]
@@ -111,9 +113,9 @@ def numbers(rows):
         "hardest_brake": min(accel or [0]), "hardest_accel": max(accel or [0]),
         "stops": len(stops), "longest_stop": max(stops or [0]), "stopped_s": stopped,
         "walk_s": sum(r["dt"] for r in f if r["walk"] > 0), "teleports": jumps,
-        "scrapes": scrapes, "hits": len(hits), "hardest_hit_ms": max([r["hitms"] for r in hits] or [0]),
+        "scrapes": scrapes, "walked_into": len(touches) - len(hits), "hits": len(hits), "hardest_hit_ms": max([r["hitms"] for r in hits] or [0]),
         "hit_what": sorted({r["hit"] for r in hits})[:6],
-        "park_s": sum(r["dt"] for r in all_frames if r["state"] == "Parking"), "fps": len(f) / secs,
+        "longest_frame": max(r["dt"] for r in f), "park_s": sum(r["dt"] for r in all_frames if r["state"] == "Parking"), "fps": len(f) / secs,
         "manoeuvres": {}, "reasons": {},
     }
     for r in f:
@@ -151,18 +153,28 @@ class Drive:
         return self.check(command + " took effect", False, "no route within 6 tries")
 
     def shot(self, name):
-        path = self.g.shot() or self.g.newest_shot()
+        # A lean game loads its full textures for the picture, which can hold it up for many seconds.
+        begun = time.time()
+        try:
+            path = self.g.world("screenshot", timeout_ms=60000).get("result", {}).get("path") or self.g.newest_shot()
+        except TimeoutError as e:
+            print("  no screenshot for %s: %s" % (name, e), flush=True)
+            return
+        if time.time() - begun > 3:
+            print("  the picture %s took %.0f s" % (name, time.time() - begun), flush=True)
         if path and os.path.isfile(path):
             shutil.copyfile(path, os.path.join(OUT, "%s-%s.png" % (self.label, name)))
         else:
             print("  no screenshot for " + name, flush=True)
 
     def seat(self):
+        self.say("phone close", 1500)
         self.say("tp %s %s %s" % START, 2500)
         self.say("spawn yesla_model3 5", 3500)
         self.say("enter", 2500)
         self.say("place " + EAST, 2000)
         m = re.search(r"pos=\((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)", self.say("diag"))
+        self.shot("start")
         self.check("sits in a Yesla on the road", m, m.group(0) if m else "no pose")
         return bool(m)
 
