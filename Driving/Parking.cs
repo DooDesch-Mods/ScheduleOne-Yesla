@@ -627,6 +627,9 @@ namespace Yesla.Driving
         private static string _blockedBy = string.Empty;
 
         internal static bool Active => _car != null;
+#if DEBUG
+        internal static string PhaseName => _phase.ToString();
+#endif
 
         /// <summary>The spot the running manoeuvre heads for, or null.</summary>
         internal static ParkTarget Current => _target;

@@ -19,3 +19,7 @@ Mods/
 # OS
 Thumbs.db
 .DS_Store
+
+# Output of the drive checks
+tests/out/
+__pycache__/

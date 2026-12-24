@@ -98,6 +98,11 @@ namespace Yesla.Debugging
                         Say("zones              - every speed zone with its speed and size");
                         Say("accel / phone [close] - full-throttle run with a speed trace / open the phone the way its key does");
                         Say("jitter [seconds] - frame times, physics steps and position jumps of the car you sit in");
+                        Say("trace start [label] | stop - record the drive to UserData/YeslaTrace as CSV");
+                        Say("place <x> <y> <z> <yaw> - put the car you sit in there, at rest");
+                        Say("put <code> <metres> [side] | off - spawn a standing car that far down the route");
+                        Say("person <metres> [side] | off - stand the nearest person that far down the route");
+                        Say("lang [code|auto] - show or set the language of the DooDesch mods for this session");
                         Say("frames [count] - saves that many consecutive frames to UserData/YeslaFrames");
                         break;
 
@@ -899,6 +904,93 @@ namespace Yesla.Debugging
                         break;
                     }
 
+                    case "lang":
+                    {
+                        // 'lang de' switches the language of every DooDesch mod for this session, 'lang auto' gives it back.
+                        var entry = MelonLoader.MelonPreferences.GetEntry<string>("DooDesch", "Language");
+                        if (entry == null) { Say("lang: no language preference yet"); break; }
+                        if (parts.Length > 2) entry.Value = parts[2];
+                        Say("lang: " + entry.Value);
+                        break;
+                    }
+
+                    case "trace":
+                        // 'trace start [label]' records the drive to UserData/YeslaTrace, 'trace stop' writes the file.
+                        Say(parts.Length > 2 && parts[2] == "start"
+                            ? DriveTrace.Start(Autopilot.CurrentCar(), parts.Length > 3 ? parts[3] : "drive")
+                            : DriveTrace.Stop());
+                        break;
+
+                    case "place":
+                    {
+                        // 'place <x> <y> <z> <yaw>' puts the car the player sits in there at rest, for a repeatable start.
+                        LandVehicle car = Autopilot.CurrentCar();
+                        if (car == null) { Say("place: not in a car"); break; }
+                        if (parts.Length < 6 || !Numbers(parts, 2, 4, out float[] n)) { Say("usage: yesla place <x> <y> <z> <yaw>"); break; }
+                        if (Autopilot.Active) Autopilot.Disengage("placed from the console");
+                        var at = new Vector3(n[0], n[1], n[2]);
+                        car.Rb.velocity = Vector3.zero;
+                        car.Rb.angularVelocity = Vector3.zero;
+                        car.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, n[3], 0f));
+                        car.Rb.position = at;
+                        car.Rb.rotation = Quaternion.Euler(0f, n[3], 0f);
+                        Say("place: " + car.VehicleName + " at " + at.ToString("F1") + " facing " + n[3].ToString("F0"));
+                        break;
+                    }
+
+                    case "put":
+                    {
+                        // 'put <code> <metres> [side]' spawns a standing car that far down the current route, shifted to the
+                        // right by [side]; 'put off' removes them.
+                        if (parts.Length > 2 && parts[2] == "off")
+                        {
+                            int gone = 0;
+                            foreach (LandVehicle v in _put) if (v != null) { v.DestroyVehicle(); gone++; }
+                            _put.Clear();
+                            Say("put: removed " + gone);
+                            break;
+                        }
+                        if (parts.Length < 4 || !Numbers(parts, 3, 1, out float[] n)) { Say("usage: yesla put <code> <metres> [side] | off"); break; }
+                        float side = parts.Length > 4 && Numbers(parts, 4, 1, out float[] s) ? s[0] : 0f;
+                        if (!Ahead(n[0], side, out Vector3 at, out float yaw)) { Say("put: no route that long"); break; }
+                        LandVehicle put = NetworkSingleton<VehicleManager>.Instance.SpawnAndReturnVehicle(parts[2].ToLower(), at + Vector3.up * 0.4f, Quaternion.Euler(0f, yaw, 0f), false);
+                        if (put == null) { Say("put: no vehicle '" + parts[2] + "'"); break; }
+                        _put.Add(put);
+                        Say("put: " + parts[2] + " at " + at.ToString("F1") + " facing " + yaw.ToString("F0"));
+                        break;
+                    }
+
+                    case "person":
+                    {
+                        // 'person <metres> [side]' stands the nearest walking person that far down the current route,
+                        // 'person off' lets them go.
+                        if (parts.Length > 2 && parts[2] == "off")
+                        {
+                            if (_person == null) { Say("person: nobody held"); break; }
+                            _person.Movement.SpeedController.SetSpeedMultiplier(1f);
+                            Say("person: " + _person.FullName + " may walk again");
+                            _person = null;
+                            break;
+                        }
+                        if (parts.Length < 3 || !Numbers(parts, 2, 1, out float[] n)) { Say("usage: yesla person <metres> [side] | off"); break; }
+                        float side = parts.Length > 3 && Numbers(parts, 3, 1, out float[] s) ? s[0] : 0f;
+                        if (!Ahead(n[0], side, out Vector3 at, out _)) { Say("person: no route that long"); break; }
+                        Il2CppScheduleOne.NPCs.NPC best = null;
+                        float bestD = float.MaxValue;
+                        foreach (var npc in UnityEngine.Object.FindObjectsOfType<Il2CppScheduleOne.NPCs.NPC>())
+                        {
+                            if (npc == null || npc.Movement == null || !npc.Movement.CanMove || !npc.IsConscious) continue;
+                            float d = Vector3.Distance(npc.transform.position, at);
+                            if (d < bestD) { bestD = d; best = npc; }
+                        }
+                        if (best == null) { Say("person: nobody is walking about"); break; }
+                        _person = best;
+                        best.Movement.SpeedController.SetSpeedMultiplier(0f);
+                        best.Movement.Warp(at);
+                        Say("person: " + best.FullName + " stands at " + best.transform.position.ToString("F1") + ", asked for " + at.ToString("F1"));
+                        break;
+                    }
+
                     default:
                         Say("unknown subcommand '" + sub + "'. Try 'yesla help'.");
                         break;
@@ -906,6 +998,43 @@ namespace Yesla.Debugging
             }
             catch (Exception e) { Core.Log.Error("[Console] '" + sig + "' failed: " + e); }
 
+            return true;
+        }
+
+        private static Il2CppScheduleOne.NPCs.NPC _person;
+        private static readonly List<LandVehicle> _put = new List<LandVehicle>();
+
+        /// <summary>The point <paramref name="metres"/> down the route of the car the player sits in.</summary>
+        private static bool Ahead(float metres, float side, out Vector3 at, out float yaw)
+        {
+            at = Vector3.zero; yaw = 0f;
+            LandVehicle car = Autopilot.CurrentCar();
+            var pts = car?.Agent?.path?.vectorPath;
+            if (pts == null || pts.Count < 2) return false;
+            int seg = 0;
+            float best = float.MaxValue;
+            for (int i = 0; i < pts.Count - 1; i++)
+            {
+                float d = Vector3.Distance(pts[i], car.transform.position);
+                if (d < best) { best = d; seg = i; }
+            }
+            for (; seg < pts.Count - 1; seg++)
+            {
+                Vector3 step = pts[seg + 1] - pts[seg];
+                if (step.magnitude < metres) { metres -= step.magnitude; continue; }
+                yaw = Quaternion.LookRotation(new Vector3(step.x, 0f, step.z)).eulerAngles.y;
+                at = pts[seg] + step.normalized * metres + Quaternion.Euler(0f, yaw, 0f) * Vector3.right * side;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary><paramref name="count"/> numbers from <paramref name="parts"/>, starting at <paramref name="from"/>.</summary>
+        private static bool Numbers(string[] parts, int from, int count, out float[] n)
+        {
+            n = new float[count];
+            for (int i = 0; i < count; i++)
+                if (from + i >= parts.Length || !float.TryParse(parts[from + i], NumberStyles.Float, CultureInfo.InvariantCulture, out n[i])) return false;
             return true;
         }
 
