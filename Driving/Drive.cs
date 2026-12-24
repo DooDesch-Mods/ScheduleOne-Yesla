@@ -22,6 +22,7 @@ namespace Yesla.Driving
         /// <summary>Beside the line by more than this the car plans a way back onto it.</summary>
         private const float LostBeside = 1.3f, LostTurned = 0.9f;
         private const float ParkLookAhead = 45f, ParkReach = 35f;
+        private const float MeetRadius = 12f;
         private const int MaxStuck = 5, MaxParkPlans = 3;
 
         private static int _ids;
@@ -487,6 +488,7 @@ namespace Yesla.Driving
             if (_police)
             {
                 accel = MathF.Min(accel, -2.5f);
+                Say("police");
                 // The time an officer takes is not time spent on parking.
                 if (_parkingSince >= 0f) _parkingSince += dt;
             }
@@ -609,10 +611,21 @@ namespace Yesla.Driving
             {
                 float a = For(_hazard, _s, v);
                 if (a < accel) { accel = a; why = Name(_hazard); }
+                if (Met(v)) return;
                 if (GoRound(v)) return;
             }
             Say(why);
             Go(Line, _s, v, accel, dt);
+        }
+
+        /// <summary>A summoned car that stands in front of somebody close to where it was called to has arrived.</summary>
+        private bool Met(float v)
+        {
+            if (!Order.Driverless || Order.ParkRadius > 0f || _hazard.Kind != HazardKind.Person || v > 0.3f || _blockedFor < 0.5f) return false;
+            float left = Flat(Order.Target - _car.transform.position).magnitude;
+            if (left > MeetRadius) return false;
+            Finish(DriveEnd.Arrived, _hazard.What + " stands in front of the car, " + left.ToString("F0") + " m from the target");
+            return true;
         }
 
         private float _passUntil = -1f;
