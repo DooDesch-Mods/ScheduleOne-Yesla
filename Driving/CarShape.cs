@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using System;
 using DooDesch.Compat;
 using Il2CppScheduleOne.Vehicles;
@@ -30,14 +31,39 @@ namespace Yesla.Driving
         /// <summary>The tightest circle of the rear axle that is planned with: a little wider than full lock.</summary>
         internal readonly float MinRadius;
 
+        /// <summary>The wheels as parts of the car: the game's own list has another name in 0.4.7 than in 0.4.8.</summary>
+        internal static Wheel[] WheelsOf(LandVehicle car)
+        {
+            var found = car.GetComponentsInChildren<Wheel>(true);
+            var wheels = new Wheel[found.Length];
+            for (int i = 0; i < wheels.Length; i++) wheels[i] = found[i];
+            return wheels;
+        }
+
+        /// <summary>0.4.7 lists the colliders of the driven wheels, 0.4.8 the wheels.</summary>
+        internal static int DrivenOf(LandVehicle car)
+        {
+            object driven = GameCompat.Get<object>(car, "_driveWheels", "driveWheels");
+            if (driven is Il2CppReferenceArray<Wheel> wheels) return wheels.Length;
+            if (driven is Il2CppReferenceArray<WheelCollider> colliders) return colliders.Length;
+            Core.Log.Warning("[CarShape] the driven wheels of " + car.VehicleCode + " cannot be read - two are assumed.");
+            return 2;
+        }
+
+        /// <summary>The car's wheels, and how many of them the motor turns.</summary>
+        internal readonly Wheel[] Wheels;
+        internal readonly int Driven;
+
         internal CarShape(LandVehicle car)
         {
+            Wheels = WheelsOf(car);
+            Driven = DrivenOf(car);
             Transform t = car.transform;
             float front = float.MinValue, rear = float.MaxValue, track = 0f, radius = 0f;
             int n = 0;
-            for (int i = 0; i < car.wheels.Count; i++)
+            for (int i = 0; i < Wheels.Length; i++)
             {
-                Wheel w = car.wheels[i];
+                Wheel w = Wheels[i];
                 if (w == null || w.wheelCollider == null) continue;
                 Vector3 p = t.InverseTransformPoint(w.wheelCollider.transform.position);
                 float scale = t.lossyScale.x;

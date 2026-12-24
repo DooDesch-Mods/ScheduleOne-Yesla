@@ -36,7 +36,7 @@ namespace Yesla.Debugging
             Core.Log.Msg("[Accel] start in " + car.VehicleCode + " top speed setting " + car.TopSpeed.ToString("F0", ci)
                 + " torque curve" + keys + " diffGearing " + car.diffGearing.ToString("F2", ci)
                 + " mass " + (rb != null ? rb.mass.ToString("F0", ci) : "-") + " drag " + (rb != null ? rb.drag.ToString("F3", ci) : "-")
-                + " drive wheels " + (car.driveWheels != null ? car.driveWheels.Length : 0));
+                + " drive wheels " + Driving.CarShape.DrivenOf(car));
             return "accel: running, full throttle for up to " + MaxSeconds + " s";
         }
 

@@ -86,7 +86,7 @@ namespace Yesla.Debugging
         private static int WheelsOnWalk(LandVehicle car)
         {
             int on = 0;
-            foreach (Wheel w in car.wheels)
+            foreach (Wheel w in Driving.CarShape.WheelsOf(car))
             {
                 if (w == null || w.wheelCollider == null) continue;
                 // WheelCollider.GetGroundHit takes the game down on IL2CPP, so the ground is looked up with a ray.

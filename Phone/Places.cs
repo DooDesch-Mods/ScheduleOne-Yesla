@@ -100,7 +100,7 @@ namespace Yesla.Phone
                 name = label.Trim();
             }
             foreach (NPCEnterableBuilding b in UnityEngine.Object.FindObjectsOfType<NPCEnterableBuilding>())
-                if (b != null) Offer(b.BuildingName, b.transform.position);
+                if (b != null) Offer(DooDesch.Compat.GameCompat.Get<string>(b, "BuildingName", "Name"), b.transform.position);
             foreach (Place p in Collect())
                 if (p.Kind == "property" || p.Kind == "business") Offer(p.Label, p.World);
             if (name == null) { Core.Log.Msg("[App] nothing with a name within " + Near + " m of " + world.ToString("F0") + "."); return L10n.T("Dropped pin"); }

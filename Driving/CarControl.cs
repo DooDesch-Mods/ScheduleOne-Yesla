@@ -119,7 +119,7 @@ namespace Yesla.Driving
             Pedal(car, rb.mass, v);
 
             int grip = 0;
-            foreach (Wheel w in car.wheels) if (w != null && w.wheelCollider != null && w.wheelCollider.isGrounded) grip++;
+            foreach (Wheel w in _shape.Wheels) if (w != null && w.wheelCollider != null && w.wheelCollider.isGrounded) grip++;
             if (grip < 2) return;
             float help = Math.Clamp((_run - v) * Tight, -MostBrakeHelp, MostPushHelp);
             _extra = Math.Clamp(_extra + help * Learn * dt, -2.5f, 3.5f);
@@ -141,12 +141,12 @@ namespace Yesla.Driving
                 if (need >= 0f)
                 {
                     float torque = car.motorTorque.Evaluate(_dir > 0 ? kmh : kmh / MathF.Max(0.05f, car.reverseMultiplier));
-                    float most = torque * car.diffGearing * 0.5f * Math.Max(1, car.driveWheels.Length) / _shape.WheelRadius / mass;
+                    float most = torque * car.diffGearing * 0.5f * Math.Max(1, _shape.Driven) / _shape.WheelRadius / mass;
                     pedal = most > 0.01f ? need / most : 1f;
                 }
                 else
                 {
-                    float torque = car.brakeForce.Evaluate(Mathf.Clamp01(kmh / MathF.Max(1f, car.TopSpeed))) * car.BrakeForceMultiplier * car.wheels.Count;
+                    float torque = car.brakeForce.Evaluate(Mathf.Clamp01(kmh / MathF.Max(1f, car.TopSpeed))) * car.BrakeForceMultiplier * _shape.Wheels.Length;
                     pedal = torque > 0.01f ? need * _shape.WheelRadius / torque : -1f;
                 }
             }

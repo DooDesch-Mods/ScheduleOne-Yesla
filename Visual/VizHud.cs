@@ -64,7 +64,7 @@ namespace Yesla.Visual
                 HUD hud = Singleton<HUD>.Instance;
                 Raise(hud.SlotContainer, left, ref top);
                 Raise(hud.cashSlotContainer, left, ref top);
-                Raise(hud.onlineBalanceContainer, left, ref top);
+                Raise(DooDesch.Compat.GameCompat.Get<RectTransform>(hud, "onlineBalanceSlotUI", "onlineBalanceContainer"), left, ref top);
                 Raise(hud.discardSlot != null ? hud.discardSlot.GetComponent<RectTransform>() : null, left, ref top);
             }
             if (Singleton<VehicleCanvas>.InstanceExists && Singleton<VehicleCanvas>.Instance.SpeedText != null)
