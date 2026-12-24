@@ -117,6 +117,24 @@ namespace Yesla.Driving
 
         internal static TraceState TraceOf(LandVehicle car) => Of(car)?.Trace() ?? new TraceState { State = "Off" };
 
+        /// <summary>From OnFixedUpdate: pedals and speed, once for every physics step.</summary>
+        internal static void FixedTick()
+        {
+            if (Drives.Count == 0) return;
+            foreach (Drive d in Drives.Values)
+            {
+                try { d.Step(Time.fixedDeltaTime); }
+                catch (Exception e)
+                {
+                    if (Time.unscaledTime < _stepLog) continue;
+                    _stepLog = Time.unscaledTime + 5f;
+                    Core.Log.Error("[Driver] " + d.Order.Who + " failed in a physics step: " + e);
+                }
+            }
+        }
+
+        private static float _stepLog;
+
         /// <summary>From OnLateUpdate, after the game's own controls have been written.</summary>
         internal static void LateTick()
         {

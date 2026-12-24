@@ -44,12 +44,18 @@ namespace Yesla.Driving
 
         internal static Spot At(float x, float z, float y)
         {
-            int cx = (int)MathF.Floor(x / Cell), cz = (int)MathF.Floor(z / Cell), cy = (int)MathF.Floor((y + 100f) / 4f);
-            long key = ((long)(cx + 65536) << 28) | ((long)(cz + 65536) << 8) | (uint)(cy & 255);
+            int cx = (int)MathF.Floor(x / Cell), cz = (int)MathF.Floor(z / Cell);
+            long key = Key(x, z, y);
             if (Cells.TryGetValue(key, out Spot spot)) return spot;
             spot = Measure((cx + 0.5f) * Cell, (cz + 0.5f) * Cell, y);
             Cells[key] = spot;
             return spot;
+        }
+
+        private static long Key(float x, float z, float y)
+        {
+            int cx = (int)MathF.Floor(x / Cell), cz = (int)MathF.Floor(z / Cell), cy = (int)MathF.Floor((y + 100f) / 4f);
+            return ((long)(cx + 65536) << 28) | ((long)(cz + 65536) << 8) | (uint)(cy & 255);
         }
 
         private static Spot Measure(float x, float z, float y)
@@ -70,7 +76,7 @@ namespace Yesla.Driving
                 spot.Height = best;
             }
             spot.Walk = ground.name.IndexOf("sidewalk", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (spot.Height - y > TopOfThing) { spot.Solid = true; return spot; }
+            if (spot.Height - y > TopOfThing) { spot.Solid = true; spot.Height = y; return spot; }   // its top is no ground to a wheel
             var middle = new Vector3(x, spot.Height + (SlabFrom + SlabTo) * 0.5f, z);
             var inside = Physics.OverlapBox(middle, SlabHalf, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < inside.Length && !spot.Solid; i++) spot.Solid = Fixed(inside[i]);
@@ -89,7 +95,7 @@ namespace Yesla.Driving
         /// Whether the car's outline at <paramref name="p"/>, grown by <paramref name="margin"/>, stands on nothing fixed
         /// and on no <paramref name="blocks"/>. <paramref name="y"/> is the height of the ground there.
         /// </summary>
-        internal static bool Clear(CarShape car, Pose p, float y, float margin, List<Block> blocks)
+        internal static bool Clear(CarShape car, Pose p, float y, float margin, List<Block> blocks, HashSet<long> except = null)
         {
             float a0 = -car.Rear - margin, a1 = car.Front + margin, w = car.HalfWidth + margin;
             if (blocks != null)
@@ -106,11 +112,50 @@ namespace Yesla.Driving
                 for (int k = 0; k <= nw; k += rim ? 1 : nw)
                 {
                     float r = -w + 2f * w * k / nw;
-                    if (At(p.X + fx * a + fz * r, p.Z + fz * a - fx * r, y).Solid) return false;
+                    float x = p.X + fx * a + fz * r, z = p.Z + fz * a - fx * r;
+                    if (At(x, z, y).Solid && (except == null || !except.Contains(Key(x, z, y)))) return false;
                 }
             }
             return true;
         }
+
+        /// <summary>The solid cells under the car's outline: what it already touches where it stands.</summary>
+        internal static HashSet<long> Touched(CarShape car, Pose p, float y, float margin)
+        {
+            var cells = new HashSet<long>();
+            float w = car.HalfWidth + margin;
+            for (float a = -car.Rear - margin; a <= car.Front + margin; a += Cell * 0.4f)
+                for (float r = -w; r <= w; r += Cell * 0.4f)
+                {
+                    float x = p.X + p.Fx * a + p.Fz * r, z = p.Z + p.Fz * a - p.Fx * r;
+                    if (At(x, z, y).Solid) cells.Add(Key(x, z, y));
+                }
+            return cells;
+        }
+
+#if DEBUG
+        /// <summary>The map around the car as text, forward up: # solid, o solid under the car, + car, ~ pavement, ? no ground.</summary>
+        internal static string Draw(CarShape car, Pose p, float y, float radius)
+        {
+            var sb = new System.Text.StringBuilder();
+            var names = new HashSet<string>();
+            for (float a = radius + car.Front; a >= -radius - car.Rear; a -= Cell)
+            {
+                sb.Append((char)10);
+                for (float r = -radius - car.HalfWidth; r <= radius + car.HalfWidth; r += Cell)
+                {
+                    float x = p.X + p.Fx * a + p.Fz * r, z = p.Z + p.Fz * a - p.Fx * r;
+                    Spot at = At(x, z, y);
+                    bool under = a <= car.Front && a >= -car.Rear && MathF.Abs(r) <= car.HalfWidth;
+                    sb.Append(at.Solid ? (under ? 'o' : '#') : under ? '+' : at.Hole ? '?' : at.Walk ? '~' : '.');
+                    if (!at.Solid || !under) continue;
+                    foreach (Collider c in Physics.OverlapBox(new Vector3(x, y + 0.85f, z), SlabHalf, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        if (Fixed(c)) names.Add(c.name);
+                }
+            }
+            return "map (forward is up), under the car: " + (names.Count == 0 ? "nothing" : string.Join(", ", names)) + sb;
+        }
+#endif
 
         /// <summary>The ground under the four wheels: the mean height, and the largest step against <paramref name="was"/>.
         /// <paramref name="walk"/> is true with a wheel on pavement.</summary>

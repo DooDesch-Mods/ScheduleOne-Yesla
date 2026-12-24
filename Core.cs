@@ -113,6 +113,11 @@ namespace Yesla
 #endif
         }
 
+        public override void OnFixedUpdate()
+        {
+            if (_inWorld) Driver.FixedTick();
+        }
+
         public override void OnLateUpdate()
         {
             if (!_inWorld) return;

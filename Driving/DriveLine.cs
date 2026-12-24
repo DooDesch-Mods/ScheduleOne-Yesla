@@ -39,6 +39,7 @@ namespace Yesla.Driving
         private const int Overlap = 15;
         private const float TightKmh = 14f;
         private const float DipSpan = 2f, DipAccel = 1.5f, SlowestDip = 2.5f;     // m, m/s² up or down, m/s
+        private const float FootBend = 0.045f, FootAccel = 0.5f, FootBefore = 2.5f;   // slope per metre from which a hollow is a ramp's foot; m/s²; m of calm before it
 
         private readonly CarShape _car;
         private readonly List<Vector3> _base = new List<Vector3>();
@@ -383,6 +384,16 @@ namespace Yesla.Driving
                 if (_tight[i]) v = MathF.Min(v, TightKmh / 3.6f);
                 Limit[i] = v;
             }
+            // The foot of a ramp: a car that still brakes there presses its nose down and scrapes, so it is slow before the
+            // front gets there and until the rear wheels are through.
+            for (int i = 0; i < Count; i++)
+            {
+                float bend = Hollow(i);
+                if (bend < FootBend) continue;
+                float slow = MathF.Max(SlowestDip, MathF.Sqrt(FootAccel / bend));
+                int from = Math.Max(0, i - (int)((_car.Front + FootBefore) / Step)), to = Math.Min(Count - 1, i + (int)(1f / Step));
+                for (int m = from; m <= to; m++) Limit[m] = MathF.Min(Limit[m], slow);
+            }
             Replan();
         }
 
@@ -390,12 +401,15 @@ namespace Yesla.Driving
         /// How sharply the road bends upwards or downwards around a point, in slope per metre. At the foot of a steep
         /// ramp a fast car dips and its nose meets the ground.
         /// </summary>
-        private float Dip(int i)
+        private float Dip(int i) => MathF.Abs(Hollow(i));
+
+        /// <summary>The same with a sign: positive where a downhill way levels out or a level one begins to climb.</summary>
+        private float Hollow(int i)
         {
             int span = Math.Max(1, (int)MathF.Round(DipSpan / Step)), a = i - span, b = i + span;
             if (a < 0 || b >= Count) return 0f;
             float before = (Y[i] - Y[a]) / MathF.Max(0.1f, S[i] - S[a]), after = (Y[b] - Y[i]) / MathF.Max(0.1f, S[b] - S[i]);
-            return MathF.Abs(after - before) / DipSpan;
+            return (after - before) / DipSpan;
         }
 
         internal void Replan() => Plan(_profile.BrakeDecel * 0.8f);

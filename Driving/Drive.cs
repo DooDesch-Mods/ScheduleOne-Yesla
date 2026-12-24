@@ -23,6 +23,7 @@ namespace Yesla.Driving
         private const float LostBeside = 1.3f, LostTurned = 0.9f;
         private const float ParkLookAhead = 45f, ParkReach = 35f;
         private const float MeetRadius = 12f;
+        private const float Standing = 0.12f;            // m/s
         private const int MaxStuck = 5, MaxParkPlans = 3;
 
         private static int _ids;
@@ -222,8 +223,23 @@ namespace Yesla.Driving
             catch (Exception e) { Core.Log.Error("[Driver] could not stop the road AI: " + e.Message); }
         }
 
+        /// <summary>The drive is over and the car is only being brought to a stand.</summary>
+        private bool _ending;
+        private DriveEnd _end;
+        private string _endWhy;
+        private float _endBy;
+
         internal void Finish(DriveEnd end, string why)
         {
+            // Nobody may be there to brake: the wheel is handed back when the car stands, not before.
+            if (!_ending && _car != null && _car.Rb != null && !_car.Rb.isKinematic && MathF.Abs(_v) > Standing)
+            {
+                _ending = true;
+                _end = end;
+                _endWhy = why;
+                _endBy = Time.time + 6f;
+                return;
+            }
             Driver.Remove(this);
             Core.Log.Msg("[Driver] " + Order.Who + " done after " + (Time.time - Started).ToString("F0") + " s: " + end + " (" + why + "), hardest braking "
                        + HardestBrake.ToString("F1") + " m/s2, " + Changes + " change(s) of direction.");
@@ -270,6 +286,14 @@ namespace Yesla.Driving
             _pose = _shape.At(_car);
             Vector3 vel = _car.Rb.velocity;
             _v = vel.x * _pose.Fx + vel.z * _pose.Fz;
+            if (_ending)
+            {
+                Stand(dt);
+                if (MathF.Abs(_v) > Standing && Time.time < _endBy) return;
+                if (MathF.Abs(_v) > Standing) Core.Log.Warning("[Driver] the car still rolls at " + (_v * 3.6f).ToString("F1") + " km/h at the end of the drive.");
+                Finish(_end, _endWhy);
+                return;
+            }
             CheckPolice();
             switch (_phase)
             {
@@ -279,6 +303,12 @@ namespace Yesla.Driving
                 case Phase.Think: Think(dt); break;
                 case Phase.Move: Move(dt); break;
             }
+        }
+
+        /// <summary>From the physics step.</summary>
+        internal void Step(float dt)
+        {
+            if (_car != null && _car.overrideControls) _control.Step(_car, dt);
         }
 
         private void Route(float dt)
@@ -444,6 +474,7 @@ namespace Yesla.Driving
             if (_purpose == Purpose.Park)
             {
                 _spot = (ParkTarget)_plan.Reached.Tag;
+                Net.Remote.TakeSpot(_car, _spot);
                 Changes += _plan.Changes;
                 if (_parkingSince < 0f) _parkingSince = Time.time;
                 Order.Parking?.Invoke(_spot);
@@ -764,6 +795,8 @@ namespace Yesla.Driving
             }
             if (state == ManeuverPlan.State.Failed) { ParkingFailed("no way into a spot from here"); return; }
             _spot = (ParkTarget)_plan.Reached.Tag;
+            // The game sets cars down in free spots at any moment; from here on this one is taken.
+            Net.Remote.TakeSpot(_car, _spot);
         }
 
         private void ParkingFailed(string why)
@@ -947,7 +980,7 @@ namespace Yesla.Driving
                 if (accel < 0.25f || turn)
                 {
                     if (turn) _control.Turn(_car, want, dt);
-                    _control.Hold(_car, dt);
+                    _control.Hold(_car);
                     _stall = 0f;
                     return;
                 }
@@ -961,7 +994,7 @@ namespace Yesla.Driving
                 if (_stall > 1.8f) { Wedged(t); return; }
             }
             else _stall = 0f;
-            _control.Push(_car, v, accel, hard ? 60f : _profile.Jerk, t.Dir, dt);
+            _control.Push(accel, hard ? 60f : _profile.Jerk, t.Dir);
             HardestBrake = MathF.Max(HardestBrake, -_control.Accel);
         }
 
@@ -989,10 +1022,10 @@ namespace Yesla.Driving
         private void Stand(float dt)
         {
             _wantKmh = 0f;
-            if (MathF.Abs(_v) < 0.3f) { _control.Hold(_car, dt); return; }
+            if (MathF.Abs(_v) < 0.3f) { _control.Hold(_car); return; }
             int dir = _v >= 0f ? 1 : -1;
             if (Line != null && _phase != Phase.Move && Line.Count > 2) _control.Steer(_car, 0f, 0f, 0f, MathF.Abs(_v), dir, dt);
-            _control.Push(_car, MathF.Abs(_v), -_profile.BrakeDecel, _profile.Jerk, dir, dt);
+            _control.Push(-_profile.BrakeDecel, _profile.Jerk, dir);
         }
 
         private void Say(string why) => _why = why;

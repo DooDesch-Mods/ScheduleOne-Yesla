@@ -40,7 +40,7 @@ namespace Yesla.Driving
 
         private const float Arc = 0.9f, CellSize = 0.45f;
         private const int Headings = 40;
-        private const float ChangeSeconds = 2.2f, KerbSeconds = 1.6f, BendSeconds = 0.06f, WalkSeconds = 0.6f;    // the last one for each metre on pavement
+        private const float ChangeSeconds = 2.2f, KerbSeconds = 1.6f, BendSeconds = 0.06f, WalkSeconds = 2f;    // the last one for each metre on pavement
         private const float StraightInMetres = 1.2f;
         private static readonly float[] Bends = { 0f, 1f, -1f, 0.5f, -0.5f };
 
@@ -54,6 +54,7 @@ namespace Yesla.Driving
         private readonly PriorityQueue<int, float> _open = new PriorityQueue<int, float>();
         private readonly float[] _w0 = new float[4], _w1 = new float[4];
         private readonly bool _startBlocked;
+        private readonly HashSet<long> _touched;
         private int _popped;
         private float _best = float.MaxValue;
         private int _bestNode = -1, _bestGoal;
@@ -83,6 +84,7 @@ namespace Yesla.Driving
             // A car parked closer to a wall than the margin has to be allowed to leave: near the start the outline counts
             // without its margin, and not at all where it already touches.
             _startBlocked = !GroundMap.Clear(car, start, y, margin, blocks);
+            if (_startBlocked) _touched = GroundMap.Touched(car, start, y, margin);
             _nodes.Add(new Node { P = start, Y = y, Parent = -1 });
             _open.Enqueue(0, Guess(start));
             _start = start;
@@ -166,7 +168,7 @@ namespace Yesla.Driving
         private bool Free(Pose p, float y)
         {
             if (GroundMap.Clear(_car, p, y, _margin, _blocks)) return true;
-            return _startBlocked && p.DistanceTo(_start) < 1.6f && GroundMap.Clear(_car, p, y, -0.12f, _blocks);
+            return _startBlocked && p.DistanceTo(_start) < 3f && GroundMap.Clear(_car, p, y, -0.08f, _blocks, _touched);
         }
 
         // ---- finishing with one smooth curve -----------------------------------------------------------------------

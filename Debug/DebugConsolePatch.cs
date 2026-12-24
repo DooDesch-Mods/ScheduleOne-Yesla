@@ -452,6 +452,16 @@ namespace Yesla.Debugging
                         break;
                     }
 
+                    case "map":
+                    {
+                        // What the driver takes for solid around the car.
+                        LandVehicle car = Autopilot.CurrentCar();
+                        if (car == null) { Say("map: sit in a car first"); break; }
+                        var shape = new CarShape(car);
+                        Say(GroundMap.Draw(shape, shape.At(car), Parking.Ground(car, car.transform.position), 4f));
+                        break;
+                    }
+
                     case "lots":
                     {
                         float radius = 120f;

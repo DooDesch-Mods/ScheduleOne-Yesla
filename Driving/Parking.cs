@@ -220,8 +220,10 @@ namespace Yesla.Driving
 
         // ---- host: which spot each Yesla holds ---------------------------------------------------------------------
 
-        private static readonly Dictionary<IntPtr, (LandVehicle car, ParkingSpot spot, string label)> Held =
-            new Dictionary<IntPtr, (LandVehicle, ParkingSpot, string)>();
+        private static readonly Dictionary<IntPtr, (LandVehicle car, ParkingSpot spot, string label, float comesBy)> Held =
+            new Dictionary<IntPtr, (LandVehicle, ParkingSpot, string, float)>();
+        /// <summary>A car on its way into its spot may take this long until the spot counts as left again.</summary>
+        private const float ComesWithin = 45f;
         private static float _heldCheck;
 
         /// <summary>Host: marks the spot as taken by <paramref name="car"/>, so vanilla parks no NPC car into it.</summary>
@@ -239,8 +241,14 @@ namespace Yesla.Driving
                 Core.Log.Warning("[Park] " + label + " is already held by " + spot.OccupantVehicle.VehicleName + " - not marking it.");
                 return;
             }
+            if (Held.TryGetValue(car.Pointer, out var had))
+            {
+                if (had.spot != null && had.spot.Pointer == spot.Pointer) { Held[car.Pointer] = (car, spot, label, Time.time + ComesWithin); return; }
+                if (had.spot != null && had.spot.OccupantVehicle != null && had.spot.OccupantVehicle.Pointer == car.Pointer) had.spot.SetOccupant(null);
+                Core.Log.Msg("[Park] host: " + had.label + " free again (the car takes another).");
+            }
             spot.SetOccupant(car);
-            Held[car.Pointer] = (car, spot, label);
+            Held[car.Pointer] = (car, spot, label, Time.time + ComesWithin);
             Core.Log.Msg("[Park] host: " + label + " held by " + car.VehicleName + ".");
         }
 
@@ -254,10 +262,10 @@ namespace Yesla.Driving
             List<IntPtr> gone = null;
             foreach (var kv in Held)
             {
-                var (car, spot, label) = kv.Value;
+                var (car, spot, label, comesBy) = kv.Value;
                 bool carGone = car == null || car.gameObject == null;
                 if (!carGone && spot != null && spot.AlignmentPoint != null
-                    && Flat(car.transform.position - spot.AlignmentPoint.position).magnitude <= LeaveDistance + car.BoundingBoxDimensions.z * 0.5f)
+                    && (Time.time < comesBy || Flat(car.transform.position - spot.AlignmentPoint.position).magnitude <= LeaveDistance + car.BoundingBoxDimensions.z * 0.5f))
                     continue;
                 if (spot != null && (spot.OccupantVehicle == null || carGone || spot.OccupantVehicle.Pointer == car.Pointer)) spot.SetOccupant(null);
                 Core.Log.Msg("[Park] host: " + label + " free again (" + (carGone ? "the car is gone" : "the car drove off") + ").");
