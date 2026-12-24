@@ -91,9 +91,9 @@ namespace Yesla.Visual
         }
 
         /// <summary>A solid body with depth, its brightness from <paramref name="shade"/>.</summary>
-        internal static Material Solid(Color c, Texture2D shade) => Make(c, shade);
+        internal static Material Solid(Color c, Texture shade) => Make(c, shade);
 
-        private static Material Make(Color c, Texture2D tex)
+        private static Material Make(Color c, Texture tex)
         {
             var m = new Material(_unlit) { hideFlags = HideFlags.DontSave };
             m.SetColor("_BaseColor", c);

@@ -6,6 +6,7 @@ using Il2CppScheduleOne.Map.Infrastructure;
 using Il2CppScheduleOne.NPCs;
 using Il2CppScheduleOne.Vehicles;
 using Il2CppTMPro;
+using Chassis.Api;
 using Yesla.Driving;
 using UnityEngine.Rendering.Universal;
 using P2 = System.Numerics.Vector2;
@@ -51,8 +52,7 @@ namespace Yesla.Visual
         private static readonly P3 WideCam = new P3(17.5f, 12.6f, 9.4f);
         private const float WideBeforeTurn = 45f;
         private const float WideAboveKmh = 70f;
-        private const string ModelName = "YeslaModel";
-        private const string VizName = "Body_Viz";
+        internal const string ModelName = "YeslaModel";
 
         private static readonly Color Land = VizPaint.Hex(0x10141C);
         private static readonly Color OwnFallback = VizPaint.Hex(0xF2F5FA);
@@ -62,9 +62,9 @@ namespace Yesla.Visual
 
         private static Material _roadMat, _walkMat, _kerbMat, _lineMat, _centreMat, _barMat, _spotMat, _targetMat, _targetFillMat,
             _bandMat, _bandGlowMat, _chevronMat, _hazardGlowMat, _hazardMat, _shadowMat, _personShadowMat, _ownShadowMat, _ownGlowMat, _pinMat, _pinGlowMat,
-            _blockMat, _ghostMat, _ownMat, _ownDarkMat, _carMat, _carDarkMat, _hazardCarMat, _personMat, _hazardPersonMat, _tailMat, _brakeMat;
+            _blockMat, _ghostMat, _ownMat, _ownDarkMat, _carMat, _carDarkMat, _hazardCarMat, _personMat, _hazardPersonMat, _tailMat, _blinkMat, _lampMat, _ownTailMat, _ownBrakeMat, _blinkGlowMat, _brakeGlowMat, _carMetalMat, _ownMetalMat;
         private static readonly Material[] LampMats = new Material[4], LampGlowMats = new Material[4];
-        private static Mesh _carMesh, _figure, _lying, _standing, _ring, _road, _walk, _kerb, _lines, _centre, _bars, _band, _bandGlow, _chevrons, _spotMesh, _targetMesh, _targetFillMesh;
+        private static Mesh _figure, _lying, _standing, _ring, _road, _walk, _kerb, _lines, _centre, _bars, _band, _bandGlow, _chevrons, _spotMesh, _targetMesh, _targetFillMesh;
         private static TextMeshPro _spotLabel;
         private static GameObject _root;
         private static readonly List<ParkTarget> Spots = new List<ParkTarget>();
@@ -73,7 +73,9 @@ namespace Yesla.Visual
         private static bool _spotsNear;
         private static Vector3 _spotAt;
         private static MeshRenderer _paint;
-        private static Bounds _carBounds;
+        /// <summary>The car the player sits in as it really looks, and the plainer one that stands for all others.</summary>
+        private static VizCar _own, _far;
+        private static float _nextLookAt;
         private static float _zoom;
 
         /// <summary>A car or person in the picture, following the real one.</summary>
@@ -128,8 +130,9 @@ namespace Yesla.Visual
             try
             {
                 if (!VizPaint.Init()) return false;
-                _carMesh = CarMesh(car, out _carBounds);
-                if (_carMesh == null) { VizPaint.Destroy(); return false; }
+                _far = VizCar.Far(car);
+                _own = _far != null ? VizCar.Real(car) : null;
+                if (_own == null) { DropCars(); VizPaint.Destroy(); return false; }
 
                 Texture2D blob = VizPaint.Blob();
                 Texture2D body = VizPaint.Shade("YeslaViz_BodyShade", 0.38f, 0.62f), wall = VizPaint.Shade("YeslaViz_WallShade", 0.4f, 0.5f);
@@ -170,8 +173,15 @@ namespace Yesla.Visual
                 _hazardCarMat = VizPaint.Solid(VizPaint.Hex(0xFFB347), body);
                 _personMat = VizPaint.Solid(VizPaint.Hex(0xC4CEDF), body);
                 _hazardPersonMat = VizPaint.Solid(VizPaint.Hex(0xFFB347), body);
+                _carMetalMat = VizPaint.Solid(VizPaint.Hex(0x6B7689), body);
+                _ownMetalMat = VizPaint.Solid(VizPaint.Hex(0xAEB8C8), body);
                 _tailMat = VizPaint.Solid(VizPaint.Hex(0x9E2A24), null);
-                _brakeMat = VizPaint.Solid(VizPaint.Hex(0xFF3B30), null);
+                _blinkMat = VizPaint.Solid(VizPaint.Hex(0xFFB020), null);
+                _lampMat = VizPaint.Solid(Color.white, _own.LampMap);
+                _blinkGlowMat = VizPaint.Layer(VizPaint.Hex(0xFFB020, 0.75f), blob);
+                _brakeGlowMat = VizPaint.Layer(VizPaint.Hex(0xFF3B30, 0.6f), blob);
+                _ownTailMat = VizPaint.Solid(new Color(0.85f, 0.85f, 0.85f), _own.LampMap);
+                _ownBrakeMat = VizPaint.Solid(new Color(2.4f, 0.9f, 0.8f), _own.LampMap);
                 int[] glow = { 0xFF4438, 0xFFC400, 0x25D366 };
                 for (int i = 0; i < 4; i++)
                 {
@@ -202,7 +212,7 @@ namespace Yesla.Visual
                 _spotsShown = -1;
                 _costSince = _lastCostLog = Time.unscaledTime;
                 Built = true;
-                Core.Log.Msg("[Viz] ready: car " + _carMesh.vertexCount + " vertices, " + _carMesh.subMeshCount + " parts.");
+                Core.Log.Msg("[Viz] ready.");
                 return true;
             }
             catch (Exception e)
@@ -246,6 +256,7 @@ namespace Yesla.Visual
             VizBuildings.Tick(pos, BuildingRadius);
             Lap(1);
             if (now >= _nextPaint) { UpdatePaint(); _nextPaint = now + 1f; }
+            if (now >= _nextLookAt) { Refit(car); _nextLookAt = now + 3f; }
             if (now >= _nextRoute)
             {
                 _nextRoute = now + RouteEvery;
@@ -335,7 +346,7 @@ namespace Yesla.Visual
                     Transform t = v.transform;
                     if (Flat(t.position - at).sqrMagnitude > Range * Range || !v.gameObject.activeInHierarchy || v.boundingBox == null) continue;
                     BoxCollider bb = v.boundingBox;
-                    Vector3 size = Vector3.Scale(bb.size, bb.transform.lossyScale), own3 = _carBounds.size;
+                    Vector3 size = Vector3.Scale(bb.size, bb.transform.lossyScale), own3 = _far.Bounds.size;
                     if (Note(v.Pointer, bb.transform, out Actor a)) a.Car = true;
                     a.Offset = bb.transform.TransformPoint(bb.center) - bb.transform.position;
                     a.Offset = Quaternion.Inverse(bb.transform.rotation) * a.Offset;
@@ -457,7 +468,7 @@ namespace Yesla.Visual
                 VizPaint.Draw(_band, here, _bandMat);
                 VizPaint.Draw(_chevrons, here, _chevronMat);
             }
-            float floor = _carBounds.min.y;
+            float floor = _own.Bounds.min.y;
             if (Info.HasEnd && !_spotsNear)
             {
                 VizPaint.Draw(_lying, On(Info.End, 6f, 6f, Quaternion.identity), _pinGlowMat);
@@ -490,8 +501,8 @@ namespace Yesla.Visual
             {
                 if (!a.Car) { VizPaint.Draw(_lying, On(a.At, 1.2f, 1.2f, Quaternion.identity), _personShadowMat); continue; }
                 Vector3 c = a.At + a.Turn * a.Offset;
-                c.y -= _carBounds.size.y * a.Scale.y * 0.5f;
-                VizPaint.Draw(_lying, On(c, _carBounds.size.x * a.Scale.x * 1.45f, _carBounds.size.z * a.Scale.z * 1.3f, a.Turn), _shadowMat);
+                c.y -= _far.Bounds.size.y * a.Scale.y * 0.5f;
+                VizPaint.Draw(_lying, On(c, _far.Bounds.size.x * a.Scale.x * 1.45f, _far.Bounds.size.z * a.Scale.z * 1.3f, a.Turn), _shadowMat);
             }
 
             VizBuildings.Draw(eye, look * Vector3.forward, pos, _blockMat, false);
@@ -503,17 +514,14 @@ namespace Yesla.Visual
                     VizPaint.Draw(_figure, Matrix4x4.TRS(a.At, Quaternion.identity, Vector3.one * (hot ? 1.12f : 1.04f)), hot ? _hazardPersonMat : _personMat);
                     continue;
                 }
-                Vector3 c = _carBounds.center, s = a.Scale;
+                Vector3 c = _far.Bounds.center, s = a.Scale;
                 Matrix4x4 m = Matrix4x4.TRS(a.At + a.Turn * (a.Offset - new Vector3(c.x * s.x, c.y * s.y, c.z * s.z)), a.Turn, s);
-                VizPaint.Draw(_carMesh, m, hot ? _hazardCarMat : _carMat, 0);
-                VizPaint.Draw(_carMesh, m, _carDarkMat, 1);
+                VizPaint.Draw(_far.Body, m, hot ? _hazardCarMat : _carMat, VizCar.Paint);
+                VizPaint.Draw(_far.Body, m, _carDarkMat, VizCar.Dark);
+                VizPaint.Draw(_far.Body, m, _carMetalMat, VizCar.Metal);
+                VizPaint.Draw(_far.Body, m, _tailMat, VizCar.Tail);
             }
-            Matrix4x4 own = Matrix4x4.TRS(pos, ownTurn, Vector3.one);
-            VizPaint.Draw(_carMesh, own, _ownMat, 0);
-            VizPaint.Draw(_carMesh, own, _ownDarkMat, 1);
-            Material tail = car.BrakesApplied ? _brakeMat : _tailMat;
-            for (int side = -1; side <= 1; side += 2)
-                VizPaint.Draw(_standing, own * Matrix4x4.TRS(new Vector3(side * _carBounds.extents.x * 0.68f, floor + _carBounds.size.y * 0.6f, _carBounds.min.z - 0.02f), Quaternion.identity, new Vector3(0.5f, 0.1f, 1f)), tail);
+            DrawOwn(car, Matrix4x4.TRS(pos, ownTurn, Vector3.one));
             VizBuildings.Draw(eye, look * Vector3.forward, pos, _ghostMat, true);
 
             foreach (Signal s in Signals)
@@ -526,6 +534,54 @@ namespace Yesla.Visual
                 VizPaint.Draw(_standing, at * Matrix4x4.Scale(new Vector3(1.15f, 2.8f, 1f)), LampMats[lit]);
             }
             VizOverlay.Draw();
+        }
+
+        /// <summary>The own car: paint, glass, metal, lamps as they are lit, and the four wheels as they stand.</summary>
+        private static void DrawOwn(LandVehicle car, Matrix4x4 own)
+        {
+            VizPaint.Draw(_own.Body, own, _ownMat, VizCar.Paint);
+            VizPaint.Draw(_own.Body, own, _ownDarkMat, VizCar.Dark);
+            VizPaint.Draw(_own.Body, own, _ownMetalMat, VizCar.Metal);
+            int side = ChassisApi.Indicator(car);
+            bool blink = side != 0 && ChassisApi.IndicatorLit(car);
+            VizPaint.Draw(_own.Body, own, car.BrakesApplied ? _ownBrakeMat : _ownTailMat, VizCar.Tail);
+            VizPaint.Draw(_own.Body, own, blink && side != 1 ? _blinkMat : _lampMat, VizCar.Left);
+            VizPaint.Draw(_own.Body, own, blink && side != -1 ? _blinkMat : _lampMat, VizCar.Right);
+            VizPaint.Draw(_own.Body, own, _lampMat, VizCar.Head);
+            // From this far away a lit lamp is a few pixels: a soft glow over it says that it is on.
+            Bounds b = _own.Bounds;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                bool on = blink && (side == 2 || side == s);
+                if (!on && !car.BrakesApplied) continue;
+                Vector3 lamp = new Vector3(s * b.extents.x * 0.74f, b.min.y + b.size.y * 0.62f, b.min.z - 0.05f);
+                VizPaint.Draw(_standing, own * Matrix4x4.TRS(lamp, Quaternion.identity, new Vector3(1.5f, 0.9f, 1f)), on ? _blinkGlowMat : _brakeGlowMat);
+            }
+            Matrix4x4 toCar = own * car.transform.worldToLocalMatrix;
+            foreach (var w in _own.Wheels)
+            {
+                if (w.At == null) continue;
+                Matrix4x4 at = toCar * w.At.localToWorldMatrix;
+                VizPaint.Draw(w.Mesh, at, _ownDarkMat, VizCar.Dark);
+                VizPaint.Draw(w.Mesh, at, _ownMetalMat, VizCar.Metal);
+            }
+        }
+
+        /// <summary>A tuning part, a wheel or an open lid changes the car: its picture is put together again.</summary>
+        private static void Refit(LandVehicle car)
+        {
+            if (VizCar.LookOf(car) == _own.Look) return;
+            VizCar now = VizCar.Real(car);
+            if (now == null) return;
+            _own.Destroy();
+            _own = now;
+        }
+
+        private static void DropCars()
+        {
+            _own?.Destroy();
+            _far?.Destroy();
+            _own = _far = null;
         }
 
         private static void Aim(Transform car, Vector3 pos, float dt, out Vector3 eye, out Quaternion look)
@@ -620,82 +676,6 @@ namespace Yesla.Visual
             t.text = "P";
             t.ForceMeshUpdate();
             return t;
-        }
-
-        /// <summary>
-        /// The Yesla's low-poly stand-in (Body_Viz, built by YeslaBody, never drawn in the world) merged into one mesh
-        /// in car space: submesh 0 the body, submesh 1 glass, tyres and black trim. Every car is drawn with it: the own
-        /// car at scale one, other cars stretched to their bounding box.
-        /// </summary>
-        private static Mesh CarMesh(LandVehicle car, out Bounds bounds)
-        {
-            bounds = default;
-            Transform model = FindDeep(car.transform, ModelName);
-            if (model == null) { Core.Log.Error("[Viz] the car has no " + ModelName + " - no visualisation."); return null; }
-            Transform viz = FindDeep(model, VizName);
-            if (viz == null) { Core.Log.Error("[Viz] the Yesla has no " + VizName + " - no visualisation."); return null; }
-
-            // A CombineInstance takes one submesh, so each part's submeshes go in one by one.
-            var body = new List<CombineInstance>();
-            var dark = new List<CombineInstance>();
-            Matrix4x4 toCar = car.transform.worldToLocalMatrix;
-            var filters = viz.GetComponentsInChildren<MeshFilter>(true);
-            for (int i = 0; i < filters.Length; i++)
-            {
-                Mesh m = filters[i].sharedMesh;
-                if (m == null) { Core.Log.Warning("[Viz] " + VizName + " part " + filters[i].name + " has no mesh - skipped."); continue; }
-                string mat = filters[i].gameObject.name;
-                bool isDark = Vehicle.GlbModel.InGroup(mat, "Glass") || Vehicle.GlbModel.InGroup(mat, "Tyre_Rubber") || Vehicle.GlbModel.InGroup(mat, "Trim_Black");
-                for (int s = 0; s < m.subMeshCount; s++)
-                    (isDark ? dark : body).Add(new CombineInstance { mesh = m, subMeshIndex = s, transform = toCar * filters[i].transform.localToWorldMatrix });
-            }
-            if (body.Count == 0 || dark.Count == 0) { Core.Log.Error("[Viz] " + VizName + " is incomplete (" + body.Count + " body, " + dark.Count + " dark part(s)) - no visualisation."); return null; }
-
-            Mesh bodyMesh = Merge("YeslaViz_CarBody", body);
-            Mesh darkMesh = Merge("YeslaViz_CarDark", dark);
-            var both = new Il2CppStructArray<CombineInstance>(2);
-            both[0] = new CombineInstance { mesh = bodyMesh, subMeshIndex = 0, transform = Matrix4x4.identity };
-            both[1] = new CombineInstance { mesh = darkMesh, subMeshIndex = 0, transform = Matrix4x4.identity };
-            var mesh = new Mesh { name = "YeslaViz_Car", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.CombineMeshes(both, false, true);
-            int glassFrom = bodyMesh.vertexCount;
-            UnityEngine.Object.Destroy(bodyMesh);
-            UnityEngine.Object.Destroy(darkMesh);
-            mesh.RecalculateBounds();
-            bounds = mesh.bounds;
-            Light(mesh, bounds, glassFrom);
-            VizPaint.Own(mesh);
-            Core.Log.Msg("[Viz] car mesh from " + VizName + ": " + filters.Length + " part(s), " + body.Count + " body / " + dark.Count + " dark submesh(es), "
-                       + mesh.vertexCount + " vertices, " + (mesh.triangles.Length / 3) + " triangles, size " + bounds.size.ToString("F2") + ".");
-            return mesh;
-        }
-
-        private static Mesh Merge(string name, List<CombineInstance> parts)
-        {
-            var combine = new Il2CppStructArray<CombineInstance>(parts.Count);
-            for (int i = 0; i < parts.Count; i++) combine[i] = parts[i];
-            var mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.CombineMeshes(combine, true, true);
-            return mesh;
-        }
-
-        /// <summary>
-        /// Writes each corner's shading into the UVs; see <see cref="VizPaint.Lit"/>. Glass from corner
-        /// <paramref name="glassFrom"/> on is shaded by height alone: its panes have an inside and an outside so close
-        /// together that the picture shows patches of both.
-        /// </summary>
-        private static void Light(Mesh mesh, Bounds bounds, int glassFrom)
-        {
-            Vector3[] v = mesh.vertices, n = mesh.normals;
-            var uv = new Vector2[v.Length];
-            float low = bounds.min.y, high = MathF.Max(0.1f, bounds.size.y);
-            if (n.Length != v.Length) Core.Log.Warning("[Viz] the car mesh has " + n.Length + " normals for " + v.Length + " vertices - it is drawn without shading.");
-            for (int i = 0; i < v.Length; i++)
-            {
-                P2 k = i >= glassFrom ? VizPaint.Lit(P3.UnitY, (v[i].y - low) / high) : n.Length == v.Length ? VizPaint.Lit(new P3(n[i].x, n[i].y, n[i].z), (v[i].y - low) / high) : new P2(0.8f, 0.9f);
-                uv[i].x = k.X; uv[i].y = k.Y;
-            }
-            mesh.uv = uv;
         }
 
         private static void UpdatePaint()
@@ -855,9 +835,10 @@ namespace Yesla.Visual
             VizBuildings.Reset();
             if (_root != null) UnityEngine.Object.Destroy(_root);
             if (Texture != null) { Texture.Release(); UnityEngine.Object.Destroy(Texture); }
+            DropCars();
             VizPaint.Destroy();
             Built = false;
-            _root = null; Texture = null; _carMesh = null; _paint = null; _spotLabel = null;
+            _root = null; Texture = null; _paint = null; _spotLabel = null;
             Actors.Clear(); Signals.Clear(); Spots.Clear();
             _trafficLights = null;
             _roadBuilt = false; _roadWork = null; Ground = null;
