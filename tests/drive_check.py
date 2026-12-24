@@ -152,6 +152,27 @@ class Drive:
                 return True
         return self.check(command + " took effect", False, "no route within 6 tries")
 
+    def panel(self, name):
+        """The visualisation's own picture at the size it is drawn in."""
+        path = os.path.abspath(os.path.join(OUT, "%s-%s-panel.png" % (self.label, name)))
+        said = self.say("viz save " + path, 400)
+        if not os.path.isfile(path):
+            print("  no panel picture for %s: %s" % (name, said[-200:]), flush=True)
+
+    def viz(self, mark):
+        """What the visualisation cost since `mark`, from the line it logs every 30 s."""
+        print("\n== viz", flush=True)
+        found = re.findall(r"\[Viz\] (\d+) picture\(s\), (\d+) a second, average ([\d.]+) ms, most ([\d.]+) ms.*", self.tail(mark))
+        rows = sorted((float(ms), int(rate), float(most)) for n, rate, ms, most in found if int(n) > 100)
+        if not self.check("viz: reports its cost", rows, "%d line(s)" % len(rows)):
+            return
+        ms, rate = rows[len(rows) // 2][0], sorted(r[1] for r in rows)[len(rows) // 2]
+        self.data["viz"] = {"ms": ms, "ms_worst_window": rows[-1][0], "per_second": rate}
+        self.check("viz: costs at most 3 ms a picture", ms <= 3, "median %.2f ms, worst half minute %.2f ms" % (ms, rows[-1][0]))
+        self.check("viz: at least 28 pictures a second in a game held to 30", rate >= 28, "%d a second" % rate)
+        said = self.tail(mark)
+        self.check("viz: logs no failure", not re.search(r"\[Viz\].*(failed|could not|missing)", said), "")
+
     def shot(self, name):
         # A lean game loads its full textures for the picture, which can hold it up for many seconds.
         begun = time.time()
@@ -217,7 +238,9 @@ class Drive:
         while time.time() - begun < limit:
             time.sleep(2)
             if shots and time.time() - begun > shots[0]:
-                self.shot("%s-%ds" % (leg, shots.pop(0)))
+                name = "%s-%ds" % (leg, shots.pop(0))
+                self.panel(name)
+                self.shot(name)
                 continue
             state = self.g.run("yesla state", settle_ms=150, max_wait_ms=5000)
             m = re.search(r"state=(\w+).*?last=(.*?)(?: driver=|\"|$)", json.dumps(state))
@@ -417,6 +440,7 @@ def main():
     d.say("props")
     if d.seat():
         d.calm()
+        start = d.mark()
         medical = "go %s %s %s" % MEDICAL
         if "turns" in legs:
             d.drive("turns", EAST, medical, 150, shots=(4, 12))
@@ -466,6 +490,7 @@ def main():
             d.ui()
         if "juice" in legs:
             d.juice()
+        d.viz(start)
     shutil.copyfile(d.g.log_path(), os.path.join(OUT, a.label + ".log"))
     with open(os.path.join(OUT, a.label + ".json"), "w", encoding="utf-8") as handle:
         json.dump(d.data, handle, indent=1, ensure_ascii=False)
