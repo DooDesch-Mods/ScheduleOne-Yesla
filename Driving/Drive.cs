@@ -200,6 +200,9 @@ namespace Yesla.Driving
         }
 
         private bool _noRoute;
+        /// <summary>Ways searched round the thing that blocks the road now, and how often it was honked at.</summary>
+        private int _passTries, _honks;
+        private const int MaxPassTries = 4;
 
         /// <summary>Hands the wheel back.</summary>
         internal void Release()
@@ -394,7 +397,9 @@ namespace Yesla.Driving
         private void Plan(Purpose purpose, List<ManeuverPlan.Goal> goals, float personRoom, string why)
         {
             _purpose = purpose;
-            _plan = new ManeuverPlan(_shape, _pose, Ground(), goals, Blocks(personRoom), _profile);
+            // The second time round a thing that blocks the road the pavement is as good as the road.
+            bool wide = purpose == Purpose.Pass && _passTries > 0;
+            _plan = new ManeuverPlan(_shape, _pose, Ground(), goals, Blocks(personRoom), _profile, 60f, wide ? 30000 : 14000, wide ? 0.12f : 0.18f, wide ? 0.2f : 2f);
             SetPhase(Phase.Think, why);
         }
 
@@ -441,6 +446,7 @@ namespace Yesla.Driving
                     SetPhase(Phase.Build, "looking again in 2 s");
                     break;
                 case Purpose.Pass:
+                    if (++_passTries >= MaxPassTries) { Finish(DriveEnd.Stuck, "boxed in"); return; }
                     _nextPass = Time.time + 3f;
                     _purpose = Purpose.None;
                     SetPhase(Phase.Road, "waiting behind it");
@@ -844,10 +850,10 @@ namespace Yesla.Driving
                 _blockedFor = _hasHazard && _hazard.Id == _blockedBy ? _blockedFor : 0f;
                 return;
             }
-            if (_hazard.Id != _blockedBy) { _blockedBy = _hazard.Id; _blockedFor = 0f; Core.Log.Msg("[Driver] waiting for " + _hazard.Kind + " " + _hazard.What + "."); }
+            if (_hazard.Id != _blockedBy) { _blockedBy = _hazard.Id; _blockedFor = 0f; _honks = _passTries = 0; Core.Log.Msg("[Driver] waiting for " + _hazard.Kind + " " + _hazard.What + "."); }
             _blockedFor += dt;
             float honk = _hazard.Kind == HazardKind.Person ? _profile.PersonHorn : _hazard.Kind == HazardKind.Traffic ? _profile.WaitBehindTraffic * 0.5f : float.MaxValue;
-            if (_blockedFor > honk && Time.time - _honkAt > 4f && !_police) Honk("for " + _hazard.What);
+            if (_blockedFor > honk && Time.time - _honkAt > (_honks < 3 ? 4f : 20f) && !_police) { _honks++; Honk("for " + _hazard.What); }
         }
 
         private void Honk(string why)
