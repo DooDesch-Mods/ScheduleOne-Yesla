@@ -47,8 +47,8 @@ namespace Yesla.Visual
 
         // Chase camera: metres behind, above, and the ground point ahead it looks at. Close is the normal view; wide
         // shows more of a junction before a turn and of the road at speed.
-        private static readonly P3 CloseCam = new P3(13.4f, 9.6f, 9.2f);
-        private static readonly P3 WideCam = new P3(17.5f, 12.6f, 11.5f);
+        private static readonly P3 CloseCam = new P3(13.4f, 9.6f, 7.6f);
+        private static readonly P3 WideCam = new P3(17.5f, 12.6f, 9.4f);
         private const float WideBeforeTurn = 45f;
         private const float WideAboveKmh = 70f;
         private const string ModelName = "YeslaModel";
@@ -658,11 +658,12 @@ namespace Yesla.Visual
             both[1] = new CombineInstance { mesh = darkMesh, subMeshIndex = 0, transform = Matrix4x4.identity };
             var mesh = new Mesh { name = "YeslaViz_Car", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.CombineMeshes(both, false, true);
+            int glassFrom = bodyMesh.vertexCount;
             UnityEngine.Object.Destroy(bodyMesh);
             UnityEngine.Object.Destroy(darkMesh);
             mesh.RecalculateBounds();
             bounds = mesh.bounds;
-            Light(mesh, bounds);
+            Light(mesh, bounds, glassFrom);
             VizPaint.Own(mesh);
             Core.Log.Msg("[Viz] car mesh from " + VizName + ": " + filters.Length + " part(s), " + body.Count + " body / " + dark.Count + " dark submesh(es), "
                        + mesh.vertexCount + " vertices, " + (mesh.triangles.Length / 3) + " triangles, size " + bounds.size.ToString("F2") + ".");
@@ -678,8 +679,12 @@ namespace Yesla.Visual
             return mesh;
         }
 
-        /// <summary>Writes each corner's shading into the UVs; see <see cref="VizPaint.Lit"/>.</summary>
-        private static void Light(Mesh mesh, Bounds bounds)
+        /// <summary>
+        /// Writes each corner's shading into the UVs; see <see cref="VizPaint.Lit"/>. Glass from corner
+        /// <paramref name="glassFrom"/> on is shaded by height alone: its panes have an inside and an outside so close
+        /// together that the picture shows patches of both.
+        /// </summary>
+        private static void Light(Mesh mesh, Bounds bounds, int glassFrom)
         {
             Vector3[] v = mesh.vertices, n = mesh.normals;
             var uv = new Vector2[v.Length];
@@ -687,7 +692,7 @@ namespace Yesla.Visual
             if (n.Length != v.Length) Core.Log.Warning("[Viz] the car mesh has " + n.Length + " normals for " + v.Length + " vertices - it is drawn without shading.");
             for (int i = 0; i < v.Length; i++)
             {
-                P2 k = n.Length == v.Length ? VizPaint.Lit(new P3(n[i].x, n[i].y, n[i].z), (v[i].y - low) / high) : new P2(0.8f, 0.9f);
+                P2 k = i >= glassFrom ? VizPaint.Lit(P3.UnitY, (v[i].y - low) / high) : n.Length == v.Length ? VizPaint.Lit(new P3(n[i].x, n[i].y, n[i].z), (v[i].y - low) / high) : new P2(0.8f, 0.9f);
                 uv[i].x = k.X; uv[i].y = k.Y;
             }
             mesh.uv = uv;
