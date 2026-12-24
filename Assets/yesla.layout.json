@@ -56,12 +56,11 @@
     ]
   },
   "triangles": {
-    "Body_LOD0": 67137,
-    "Body_LOD1": 15257,
-    "Body_LOD2": 3874,
+    "Body_LOD0": 66211,
+    "Body_LOD1": 17068,
+    "Body_LOD2": 3789,
     "Wheel": 3780,
     "Wheel_LOD1": 1294,
-    "Body_Viz": 7347,
     "Cabin_LOD0": 22036,
     "Cabin_HI": 73173,
     "Steering": 4104,

@@ -74,9 +74,10 @@ namespace Yesla
         private static void ResetWorld()
         {
             Autopilot.Reset();
+            Banter.Reset();
             Parking.Reset();
             Summon.Reset();
-            PathFollower.Reset();
+            Driver.Reset();
             RoadRouter.Reset();
             Vehicle.Sentry.Reset();
             Vehicle.Fleet.Reset();
@@ -99,6 +100,7 @@ namespace Yesla
 #endif
             Vehicle.Fleet.Tick();
             Autopilot.Tick();
+            Banter.Tick();
             Summon.Tick();
             if (Net.YeslaNet.IsHost) Parking.HostTick();
             Vehicle.Sentry.Tick();
@@ -113,6 +115,11 @@ namespace Yesla
 #endif
         }
 
+        public override void OnFixedUpdate()
+        {
+            if (_inWorld) Driver.FixedTick();
+        }
+
         public override void OnLateUpdate()
         {
             if (!_inWorld) return;
@@ -121,8 +128,7 @@ namespace Yesla
 #endif
             // After VehicleAgent.LateUpdate has written its overrides; reads the driver's own input for a takeover.
             Autopilot.LateTick();
-            Parking.LateTick();
-            PathFollower.LateTick();
+            Driver.LateTick();
             Vehicle.MovingParts.LateTick();
             Visual.Viz.LateTick();
 #if DEBUG

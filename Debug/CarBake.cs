@@ -361,9 +361,8 @@ namespace Yesla.Debugging
             Vector3 size = lv.boundingBox.size;
             Vector3 c = lv.boundingBox.center;
             float groundY = float.MaxValue;
-            if (lv.wheels != null)
-                foreach (Wheel wh in lv.wheels)
-                    if (wh != null && wh.wheelCollider != null) groundY = Mathf.Min(groundY, wh.wheelCollider.transform.position.y - wh.wheelCollider.radius);
+            foreach (Wheel wh in Driving.CarShape.WheelsOf(lv))
+                if (wh != null && wh.wheelCollider != null) groundY = Mathf.Min(groundY, wh.wheelCollider.transform.position.y - wh.wheelCollider.radius);
             if (groundY == float.MaxValue) groundY = box.TransformPoint(c - new Vector3(0f, size.y * 0.5f, 0f)).y;
 
             float[] qx = new float[4], qy = new float[4];

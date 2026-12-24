@@ -65,6 +65,7 @@ namespace Yesla.Vehicle
                 if (v == null) continue;
                 Car c = For(v);
                 if (c == null) continue;
+                Lively.Tick(v, eye);
                 Tail(c);
                 ReverseLight(c);
                 if (cam != null && (v.transform.position - eye).sqrMagnitude > PoseRange * PoseRange) continue;
@@ -117,6 +118,7 @@ namespace Yesla.Vehicle
         {
             VehicleLights l = c.L;
             if (l == null || YeslaBody.TailMat == null || l.brakeLightMeshes == null || l.brakeLightMeshes.Length == 0) return;
+            if (Lively.BrakesLit(c.V)) return;
             bool tail = l.HeadlightsOn && !c.V.BrakesApplied;
             if (tail != c.LoggedTail) { c.LoggedTail = tail; Core.Log.Msg("[Parts] " + c.V.VehicleName + " #" + Fleet.NetId(c.V) + " tail lamps " + (tail ? "on" : "off") + "."); }
             Material want = tail ? YeslaBody.TailMat : (c.V.BrakesApplied ? null : l.brakeLightMat_Off);
@@ -147,7 +149,7 @@ namespace Yesla.Vehicle
             var sb = new System.Text.StringBuilder();
             foreach (Caliper k in c.Calipers)
                 sb.Append(k.W.name).Append(" steer ").Append(k.W.wheelCollider != null ? k.W.wheelCollider.steerAngle.ToString("F1") : "-").Append("; ");
-            sb.Append("tail ").Append(c.LoggedTail ? "on" : "off")
+            sb.Append(Lively.Describe(v)).Append(" | tail ").Append(c.LoggedTail ? "on" : "off")
               .Append(" | reverse light ").Append(c.LoggedReverse ? "on" : "off");
             return sb.ToString();
         }
@@ -155,6 +157,7 @@ namespace Yesla.Vehicle
         internal static void Reset()
         {
             Cars.Clear();
+            Lively.Reset();
             Yeslas.Clear();
             _nextList = 0f;
         }

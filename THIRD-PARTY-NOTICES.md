@@ -33,7 +33,7 @@ The button icons of the phone app (`Assets/yesla/i-*.png`) are Lucide icons, ren
 
 ### Freesound recordings
 
-The horn, the lock chirp, the chimes and the pedestrian warning (`Assets/sounds`) are recordings that
+The horn, the lock chirp and the pedestrian warning (`Assets/sounds`) are recordings that
 their authors released as CC0 (public domain dedication,
 https://creativecommons.org/publicdomain/zero/1.0/). They were cut and converted to PCM for this mod. The
 pedestrian warning ships in the mod but is switched off in this version.
@@ -42,7 +42,6 @@ pedestrian warning ships in the mod but is switched off in this version.
 |---|---|---|---|
 | Horn | `horn.pcm` | Julien_Matthey | https://freesound.org/s/436589/ |
 | Lock chirp | `chirp.pcm` | Filmscore | https://freesound.org/s/830110/ |
-| Chime | `chime_on.pcm`, `chime_off.pcm` | greatsoundstube | https://freesound.org/s/629312/ |
 | Pedestrian warning | `pws.pcm` | itinerantmonk108 | https://freesound.org/s/745146/ |
 
 ## License texts

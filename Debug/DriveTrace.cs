@@ -18,7 +18,7 @@ namespace Yesla.Debugging
     internal static class DriveTrace
     {
         private const string Header =
-            "t,dt,x,y,z,yaw,kmh,target,plan,throttle,steer,wheels,cte,offset,state,manoeuvre,why,walk,nearest,reduction,hit,hitms";
+            "t,dt,x,y,z,yaw,kmh,ask,plan,throttle,steer,wheels,cte,offset,state,manoeuvre,why,walk,nearest,learned,hit,hitms";
 
         private static readonly StringBuilder Rows = new StringBuilder();
         private static LandVehicle _car;
@@ -65,17 +65,14 @@ namespace Yesla.Debugging
         {
             LandVehicle car = _car;
             Vector3 p = car.transform.position;
-            PathFollower.TraceState s = PathFollower.TraceOf(car);
-            bool parking = Autopilot.State == DriveState.Parking;
-            var agent = car.Agent;
-            float reduction = agent != null && agent.AutoDriving && agent.speedReductionTracker != null ? agent.speedReductionTracker.GetLowestValue() : 1f;
+            Driver.TraceState s = Driver.TraceOf(car);
             Cell(Time.time - _start); Cell(Time.deltaTime); Cell(p.x); Cell(p.y); Cell(p.z);
             Cell(car.transform.eulerAngles.y); Cell(car.Speed_Kmh);
-            Cell(agent != null && agent.AutoDriving ? agent.targetSpeed : 0f); Cell(s.PlanKmh);
+            Cell(s.Ask); Cell(s.PlanKmh);
             Cell(car.throttleOverride); Cell(car.steerOverride); Cell(car.CurrentSteerAngle);
             Cell(s.Cte); Cell(s.Offset);
-            Text(Autopilot.State.ToString()); Text(parking ? Parking.PhaseName : s.Manoeuvre); Text(s.Why);
-            Cell(WheelsOnWalk(car)); Cell(NearestCar(car, p)); Cell(reduction);
+            Text(s.State); Text(s.Manoeuvre); Text(s.Why);
+            Cell(WheelsOnWalk(car)); Cell(NearestCar(car, p)); Cell(s.Learned);
             Text(hit);
             Rows.Append(hitSpeed.ToString("F2", CultureInfo.InvariantCulture)).Append('\n');
             _count++;
@@ -89,7 +86,7 @@ namespace Yesla.Debugging
         private static int WheelsOnWalk(LandVehicle car)
         {
             int on = 0;
-            foreach (Wheel w in car.wheels)
+            foreach (Wheel w in Driving.CarShape.WheelsOf(car))
             {
                 if (w == null || w.wheelCollider == null) continue;
                 // WheelCollider.GetGroundHit takes the game down on IL2CPP, so the ground is looked up with a ray.

@@ -2,12 +2,14 @@ using DooDesch.Localization;
 using System.Collections.Generic;
 using Il2CppScheduleOne.Vehicles;
 using Yesla.Driving;
+using P2 = System.Numerics.Vector2;
+using P3 = System.Numerics.Vector3;
 
 namespace Yesla.Visual
 {
     internal enum NextStep { None, Left, Right, Arrive }
 
-    /// <summary>What the visualisation's text shows, refreshed on every render.</summary>
+    /// <summary>What the visualisation's text shows, refreshed for every picture.</summary>
     internal struct VizInfo
     {
         internal float SpeedKmh, LimitKmh;
@@ -17,12 +19,15 @@ namespace Yesla.Visual
         internal float RouteMetres;
         internal NextStep Next;
         internal float NextMetres;
+        /// <summary>There is a way to draw, and it ends in sight at <see cref="End"/>.</summary>
+        internal bool HasBand, HasEnd;
+        internal Vector3 End;
     }
 
     /// <summary>
-    /// The blue route band and the next manoeuvre, from the path the road AI is following. The band is as wide as the
-    /// car, starts at its front bumper, runs a fixed distance ahead and fades out over its last stretch; the next turn
-    /// is the first bend of more than 40 degrees over 15 m of road.
+    /// The blue route band and the next manoeuvre, from the way the car drives. The band is as wide as the
+    /// car, starts under it, runs a fixed distance ahead and fades out over its last stretch, with arrows that lie still
+    /// on the road; the next turn is the first bend of more than 40 degrees over 15 m of road.
     /// </summary>
     internal static class Route
     {
@@ -30,13 +35,15 @@ namespace Yesla.Visual
         private const float Sample = 5f;
         private const float TurnAngle = 40f;
         private const float LookAhead = 600f;
-        private const float FrontOffset = 2.3f;   // from the car's centre to its front bumper, along the path
-        private const float StripStep = 2f;       // the band's resolution along the path
+        private const float StripStep = 1f;       // the band's resolution along the path
+        private const float GlowWidth = 2.4f;     // the glow is this much wider than the band
+        private const float FadeIn = 1.6f, FadeOut = 14f;
+        private const float ArrowEvery = 3f, ArrowHalf = 0.52f, ArrowBack = 0.42f, ArrowThick = 0.34f;
 
-        private static readonly List<Vector3> Strip = new List<Vector3>();
+        private static readonly List<P3> Strip = new List<P3>(), Ways = new List<P3>();
 
         private static readonly List<Vector3> Pts = new List<Vector3>();
-        /// <summary>How far the car is along the road AI's path from its first point; the turn samples sit on a grid
+        /// <summary>How far the car is along its way from its first point; the turn samples sit on a grid
         /// counted from there, so they stay put on the road while the car moves.</summary>
         private static float _carAlong;
 
@@ -48,16 +55,14 @@ namespace Yesla.Visual
         private static Vector3 _shownAt, _pendingAt;
         private static float _pendingSince;
 
-        internal static VizInfo Update(LandVehicle car, Mesh band, float ahead, float width, Transform pin)
+        internal static VizInfo Update(LandVehicle car, Mesh band, Mesh glow, Mesh arrows, float ahead, float width)
         {
             var info = new VizInfo { State = StateText(car, out bool driving), Driving = driving };
             bool autopilotCar = Autopilot.DrivenCar != null && Autopilot.DrivenCar.Pointer == car.Pointer;
             info.Destination = (autopilotCar || Autopilot.State == DriveState.Ready) && Autopilot.Destination.HasValue ? Autopilot.DestinationLabel : string.Empty;
 
             Pts.Clear();
-            var agent = car.Agent;
-            var path = agent != null && agent.AutoDriving ? agent.path : null;
-            var vp = path != null ? path.vectorPath : null;
+            List<Vector3> vp = Driver.Route(car, out _);
             if (vp != null && vp.Count >= 2)
             {
                 Vector3 pos = car.transform.position;
@@ -71,91 +76,86 @@ namespace Yesla.Visual
 
             float total = 0f;
             for (int i = 0; i + 1 < Pts.Count; i++) total += VizScene.Flat(Pts[i + 1] - Pts[i]).magnitude;
-            BuildBand(band, ahead, width);
+            info.HasBand = BuildBand(band, glow, arrows, ahead, width);
             info.RouteMetres = total;
             NextTurn(ref info, total);
-
-            Vector3? dest = autopilotCar || Autopilot.State == DriveState.Ready ? Autopilot.Destination : null;
-            if (dest.HasValue && Pts.Count > 0) dest = Pts[Pts.Count - 1];
-            pin.gameObject.SetActive(dest.HasValue);
-            if (dest.HasValue) pin.position = dest.Value + Vector3.up * 1.6f + VizScene.Origin;
+            info.HasEnd = (autopilotCar || Autopilot.State == DriveState.Ready) && Autopilot.Destination.HasValue && Pts.Count > 0 && total < ahead + 20f;
+            if (info.HasEnd) info.End = Pts[Pts.Count - 1];
             return info;
         }
 
         /// <summary>
-        /// A continuous strip along the path from the bumper, one row every 2 m. V runs 0 to 1 along it so the
-        /// material's gradient fades the far end; a strip instead of overlapping quads keeps the see-through end even.
+        /// Strips along the path, one row a metre. V is how much of the strip shows there, so both ends come in and go
+        /// out softly. The arrows count from the start of the path, not from the car, so the car drives over them.
         /// </summary>
-        private static void BuildBand(Mesh band, float ahead, float width)
+        private static bool BuildBand(Mesh band, Mesh glow, Mesh arrows, float ahead, float width)
         {
             Strip.Clear();
-            float walked = 0f, next = FrontOffset, end = FrontOffset + ahead;
-            for (int i = 0; i + 1 < Pts.Count && next <= end; i++)
+            Ways.Clear();
+            float walked = 0f, next = 0f;
+            for (int i = 0; i + 1 < Pts.Count && next <= ahead; i++)
             {
-                Vector3 a = Pts[i], b = Pts[i + 1];
-                float len = VizScene.Flat(b - a).magnitude;
-                while (next <= walked + len && next <= end)
+                P3 a = Sheet.Of(Pts[i]), b = Sheet.Of(Pts[i + 1]);
+                float len = Level(b - a).Length();
+                while (next <= walked + len && next <= ahead)
                 {
-                    Strip.Add(Vector3.Lerp(a, b, len < 0.001f ? 0f : (next - walked) / len));
+                    P3 p = P3.Lerp(a, b, len < 0.001f ? 0f : (next - walked) / len);
+                    p.Y += Lift;
+                    Strip.Add(p);
                     next += StripStep;
                 }
                 walked += len;
             }
-            if (Pts.Count > 1 && walked > FrontOffset && Strip.Count > 0 && walked < end) Strip.Add(Pts[Pts.Count - 1]);
+            if (Strip.Count < 3) return false;
+            int last = Strip.Count - 1;
+            for (int i = 0; i <= last; i++)
+            {
+                P3 d = Level(Strip[Math.Min(i + 1, last)] - Strip[Math.Max(i - 1, 0)]);
+                Ways.Add(d.LengthSquared() > 1e-6f ? P3.Normalize(d) : i > 0 ? Ways[i - 1] : P3.UnitZ);
+            }
+            Ribbon(width).To(band);
+            Ribbon(width * GlowWidth).To(glow);
 
-            band.Clear();
-            if (Strip.Count < 2) return;
-            var v = new Vector3[Strip.Count * 2];
-            var uv = new Vector2[Strip.Count * 2];
-            var tri = new int[(Strip.Count - 1) * 6];
-            float run = 0f, full = 0f;
-            for (int i = 0; i + 1 < Strip.Count; i++) full += VizScene.Flat(Strip[i + 1] - Strip[i]).magnitude;
+            var s = new Sheet();
+            float full = last * StripStep;
+            for (float m = ArrowEvery - _carAlong % ArrowEvery; m < full - 0.5f; m += ArrowEvery)
+            {
+                int i = Math.Min((int)(m / StripStep), last - 1);
+                P3 tip = P3.Lerp(Strip[i], Strip[i + 1], m / StripStep - i), d = Ways[i], side = new P3(d.Z, 0f, -d.X), thick = d * ArrowThick;
+                var show = new P2(0.5f, Shown(m, full));
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    P3 wing = tip + side * (ArrowHalf * k) - d * ArrowBack;
+                    s.Four(tip - thick, tip, wing - thick, wing);
+                    for (int q = 0; q < 4; q++) s.Uv.Add(show);
+                }
+            }
+            s.To(arrows);
+            return true;
+        }
+
+        private static float Shown(float metres, float full) =>
+            Math.Clamp(MathF.Min(metres / FadeIn, (full - metres) / MathF.Min(FadeOut, full / 3f)), 0.03f, 0.97f);
+
+        private static Sheet Ribbon(float width)
+        {
+            var s = new Sheet();
+            float full = (Strip.Count - 1) * StripStep;
             for (int i = 0; i < Strip.Count; i++)
             {
-                Vector3 back = i > 0 ? VizScene.Flat(Strip[i] - Strip[i - 1]) : Vector3.zero;
-                Vector3 fwd = i + 1 < Strip.Count ? VizScene.Flat(Strip[i + 1] - Strip[i]) : Vector3.zero;
-                Vector3 d = (back.normalized + fwd.normalized).normalized;
-                if (d.sqrMagnitude < 0.01f) d = fwd.sqrMagnitude > 0f ? fwd.normalized : back.normalized;
-                Vector3 h = Vector3.Cross(Vector3.up, d) * (width * 0.5f);
-                if (i > 0) run += back.magnitude;
-                float t = full > 0.01f ? run / full : 0f;
-                Vector3 c = Strip[i] + Vector3.up * Lift;
-                v[i * 2] = c - h; v[i * 2 + 1] = c + h;
-                uv[i * 2] = new Vector2(0f, t); uv[i * 2 + 1] = new Vector2(1f, t);
+                P3 h = new P3(Ways[i].Z, 0f, -Ways[i].X) * (width * 0.5f);
+                float v = Shown(i * StripStep, full);
+                s.V.Add(Strip[i] - h); s.V.Add(Strip[i] + h);
+                s.Uv.Add(new P2(0f, v)); s.Uv.Add(new P2(1f, v));
+                if (i == 0) continue;
+                int k = i * 2;
+                s.T.Add(k - 2); s.T.Add(k); s.T.Add(k - 1);
+                s.T.Add(k - 1); s.T.Add(k); s.T.Add(k + 1);
             }
-            for (int i = 0; i + 1 < Strip.Count; i++)
-            {
-                int k = i * 6, a = i * 2;
-                tri[k] = a; tri[k + 1] = a + 2; tri[k + 2] = a + 1;
-                tri[k + 3] = a + 1; tri[k + 4] = a + 2; tri[k + 5] = a + 3;
-            }
-            band.vertices = v;
-            band.uv = uv;
-            band.triangles = tri;
-            band.RecalculateBounds();
+            return s;
         }
 
-        /// <summary>
-        /// How far along the current path a point lies, from the car, and how far it is to the side of it. False when
-        /// there is no path or the point is behind the car.
-        /// </summary>
-        internal static bool Along(Vector3 p, out float along, out float side)
-        {
-            along = 0f; side = float.MaxValue;
-            if (Pts.Count < 2) return false;
-            float walked = 0f, best = float.MaxValue;
-            for (int i = 0; i + 1 < Pts.Count && walked < 120f; i++)
-            {
-                Vector3 a = VizScene.Flat(Pts[i]), ab = VizScene.Flat(Pts[i + 1] - Pts[i]);
-                float l = ab.sqrMagnitude;
-                float k = l < 0.0001f ? 0f : Mathf.Clamp01(Vector3.Dot(VizScene.Flat(p) - a, ab) / l);
-                float d = (a + ab * k - VizScene.Flat(p)).magnitude;
-                if (d < best) { best = d; along = walked + Mathf.Sqrt(l) * k; }
-                walked += Mathf.Sqrt(l);
-            }
-            side = best;
-            return along > 0.5f;
-        }
+        private static P3 Level(P3 v) { v.Y = 0f; return v; }
 
         private static string StateText(LandVehicle car, out bool driving)
         {
@@ -256,7 +256,7 @@ namespace Yesla.Visual
             return along;
         }
 
-        private static int Closest(Il2CppSystem.Collections.Generic.List<Vector3> vp, Vector3 p, out float t)
+        private static int Closest(List<Vector3> vp, Vector3 p, out float t)
         {
             int best = 0;
             float bestD = float.MaxValue;
