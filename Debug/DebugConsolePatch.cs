@@ -997,7 +997,7 @@ namespace Yesla.Debugging
                         {
                             if (_person == null) { Say("person: nobody held"); break; }
                             _person.Movement.SpeedController.SetSpeedMultiplier(1f);
-                            Say("person: " + _person.FullName + " may walk again");
+                            Say("person: " + DooDesch.Compat.GameCompat.NpcFullName(_person) + " may walk again");
                             _person = null;
                             break;
                         }
@@ -1016,7 +1016,7 @@ namespace Yesla.Debugging
                         _person = best;
                         best.Movement.SpeedController.SetSpeedMultiplier(0f);
                         best.Movement.Warp(at);
-                        Say("person: " + best.FullName + " stands at " + best.transform.position.ToString("F1") + ", asked for " + at.ToString("F1"));
+                        Say("person: " + DooDesch.Compat.GameCompat.NpcFullName(best) + " stands at " + best.transform.position.ToString("F1") + ", asked for " + at.ToString("F1"));
                         break;
                     }
 
