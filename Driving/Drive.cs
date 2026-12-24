@@ -477,7 +477,12 @@ namespace Yesla.Driving
             Say(_purpose == Purpose.Park ? "parking" : _purpose == Purpose.Pass ? "going round" : _purpose == Purpose.Join ? "pulling out" : "pulling over");
             Look(_track, _trackS, v, 12f, dt);
             if (_hasHazard) accel = MathF.Min(accel, For(_hazard, _trackS, v));
-            if (_police && _purpose != Purpose.Park) accel = MathF.Min(accel, -2.5f);
+            if (_police)
+            {
+                accel = MathF.Min(accel, -2.5f);
+                // The time an officer takes is not time spent on parking.
+                if (_parkingSince >= 0f) _parkingSince += dt;
+            }
             if (_hasHazard && _blockedFor > 5f && MathF.Abs(_v) < 0.1f) { Again(_hazard.What + " does not move"); return; }
             if (_purpose == Purpose.Park && Time.time - _parkingSince > _profile.ParkSeconds && _track.End - _trackS > 1.5f && _tracks.Count > 0)
             {
@@ -621,7 +626,7 @@ namespace Yesla.Driving
             foreach (DriveLine.StopLine l in Line.Lights)
             {
                 float d = Line.Driven(l.S) - _shape.Front - LightGap - _s;
-                if (d < -1.4f && d > -2.5f && v > 0.5f && l.Light != null && l.Light.activeInHierarchy && !_runs.ContainsKey(l))
+                if (d < -1.4f && d > -2.5f && v > 0.5f && l.Light != null && l.Light.activeInHierarchy && _runs.TryGetValue(l, out bool may) && !may)
                 {
                     _runs[l] = true;
                     Core.Log.Warning("[Driver] over a red light's line at " + (v * 3.6f).ToString("F0") + " km/h.");
