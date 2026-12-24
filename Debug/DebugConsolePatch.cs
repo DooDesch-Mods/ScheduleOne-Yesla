@@ -102,6 +102,7 @@ namespace Yesla.Debugging
                         Say("place <x> <y> <z> <yaw> - put the car you sit in there, at rest");
                         Say("put <code> <metres> [side] | off - spawn a standing car that far down the route");
                         Say("person <metres> [side] | off - stand the nearest person that far down the route");
+                        Say("say <topic> [number] | check - the car says that line, or measures all lines in this language");
                         Say("lang [code|auto] - show or set the language of the DooDesch mods for this session");
                         Say("frames [count] - saves that many consecutive frames to UserData/YeslaFrames");
                         break;
@@ -162,6 +163,15 @@ namespace Yesla.Debugging
                             Autopilot.SetDestination(new Vector3(gx, gy, gz), "Console pin");
                         if (Autopilot.Destination == null) { Say("goto: no destination - 'yesla goto <x> <y> <z>'"); break; }
                         Say(Summon.SendTo(Phone.YeslaApp.MyCar(), Autopilot.Destination.Value, Autopilot.DestinationLabel) ?? "goto: sent to " + Autopilot.DestinationLabel + " at " + Autopilot.Destination.Value.ToString("F0"));
+                        break;
+                    }
+
+                    case "say":
+                    {
+                        // say <topic> [number]       - the car says that line now; 'say check' measures all of them
+                        if (parts.Length < 3) { Say("say: <topic> [number] or check"); break; }
+                        int pick = parts.Length > 3 && int.TryParse(parts[3], out int n) ? n : 0;
+                        Say("say: " + (parts[2] == "check" ? Banter.CheckFit() : Banter.Preview(parts[2], pick)));
                         break;
                     }
 

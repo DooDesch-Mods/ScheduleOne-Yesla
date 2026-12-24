@@ -6,7 +6,7 @@ Drives fixed routes with Assisted Driving, records every frame with `yesla trace
 
 Legs: turns (start to a parking space), tight (three starts beside a lamp), police (a traffic stop on the way), madmax
 (turns with that profile), summon (the empty car comes to a player far away), stays (somebody who never moves aside), long (across town), parked (a car stands in the lane), person (someone stands on
-the road, then leaves), takeover (steering ends the drive, engaging without a destination is refused).
+the road, then leaves), juice (what the car says in all languages, its tones, its nod, the greeting), takeover (steering ends the drive, engaging without a destination is refused).
 Writes tests/out/<label>-<leg>.csv, <label>.json with all numbers and screenshots. PASS or FAIL per check, exit 1 on FAIL.
 `--compare before.json` prints both runs side by side. Needs a Debug build of Yesla and a loaded save.
 """
@@ -37,7 +37,7 @@ NORTH = "33 0.8 15 0"
 ELSEWHERE = "-18 0.8 62 0"
 # Beside a street lamp and a tree, across the lane: x y z yaw.
 TIGHT = "39.32 -0.89 3.29 201.3"
-LEGS = ["turns", "long", "parked", "person", "stays", "tight", "police", "madmax", "summon", "takeover", "texts", "ui"]
+LEGS = ["turns", "long", "parked", "person", "stays", "tight", "police", "madmax", "summon", "takeover", "texts", "ui", "juice"]
 # Seams of the bridge and the road touch the underbody; they are counted apart from real collisions.
 GROUND = re.compile(r"Road|Terrain|bridge|SideWalk", re.I)
 
@@ -255,6 +255,9 @@ class Drive:
         n = numbers(load(self.stop_trace("summon")))
         self.data["summon"] = n
         print("  " + json.dumps(n, ensure_ascii=False), flush=True)
+        said = self.tail(mark)
+        self.check("summon: comes with its lights on", "headlights on" in said, "")
+        self.check("summon: hums with nobody inside", "hums with nobody inside" in said, "")
         self.check("summon: arrives", m and m.group(1) == "Arrived", m.group(0) if m else "still coming after 200 s")
         self.check("summon: hits nothing", n.get("hits", 1) == 0, n.get("hit_what"))
         self.say("enter", 2500)
@@ -292,6 +295,53 @@ class Drive:
         self.check("texts: the host's refusal arrives in German", "Jemand sitzt im Auto." in line, line[-200:])
         self.shot("texts-hud-de")
         self.say("lang en", 1500)
+
+    def juice(self):
+        """What the car says, plays and shows on its own."""
+        print("\n== juice", flush=True)
+        self.say("place " + EAST, 1500)
+        self.say("viz hud", 1000)
+        for code in ("en", "de", "es", "fr", "it", "ja", "pt", "zh"):
+            self.say("lang " + code, 1500)
+            m = re.search(r"(\d+) lines, (\d+) as in English, (\d+) too long(.*)", self.say("say check", 500))
+            self.check("juice: all lines fit in " + code, m and m.group(3) == "0", m.group(0)[:300] if m else "no answer")
+            if m and code != "en":
+                self.check("juice: all lines are translated to " + code, m.group(2) == "0", m.group(0)[:80])
+            self.say("say cruise 3", 600)
+            self.shot("juice-line-" + code)
+        self.say("say rating 1", 600)
+        self.shot("juice-stars-zh")
+        self.say("lang de", 1500)
+        self.say("say rating 1", 600)
+        self.shot("juice-stars-de")
+        self.say("lang en", 1500)
+        for tone in ("tone_engage", "tone_arrive", "tone_handback"):
+            self.check("juice: plays " + tone, tone + " played" in self.say("sound play " + tone, 900), "")
+        mark = self.mark()
+        self.say("go %s %s %s" % MEDICAL)
+        self.say("engage", 300)
+        self.shot("juice-engage")
+        nods = []
+        for _ in range(16):
+            m = re.search(r"nod (-?[\d.,]+) deg", self.say("parts", 150))
+            if m:
+                nods.append(float(m.group(1).replace(",", ".")))
+        self.check("juice: the body nods with the pedals", nods and max(nods) - min(nods) > 0.3, "%s degrees" % nods)
+        self.say("steer 1", 500)
+        self.say("steer 0", 300)
+        self.shot("juice-takeover")
+        said = self.tail(mark)
+        self.check("juice: speaks when it takes over", "[Banter] Engage" in said, "")
+        self.check("juice: speaks when it hands back", "[Banter] Takeover" in said, "")
+        self.say("stop", 1500)
+        self.say("exit", 2000)
+        mark = self.mark()
+        self.say("lock", 1500)
+        self.say("lock", 250)
+        self.shot("juice-hello")
+        said = self.tail(mark)
+        self.check("juice: greets when it is unlocked", "says hello" in said and "says goodbye" in said, "")
+        self.say("enter", 2500)
 
     def ui(self):
         """Pictures only: the phone app, the full-screen visualisation and the cabin, to be looked at."""
@@ -383,6 +433,8 @@ def main():
             d.texts()
         if "ui" in legs:
             d.ui()
+        if "juice" in legs:
+            d.juice()
     shutil.copyfile(d.g.log_path(), os.path.join(OUT, a.label + ".log"))
     with open(os.path.join(OUT, a.label + ".json"), "w", encoding="utf-8") as handle:
         json.dump(d.data, handle, indent=1, ensure_ascii=False)

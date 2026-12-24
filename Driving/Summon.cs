@@ -357,6 +357,8 @@ namespace Yesla.Driving
             VehicleLights lights = job.Car.GetComponent<VehicleLights>();
             if (lights == null) { Core.Log.Warning("[Summon] #" + job.CarId + " has no headlights to switch."); return; }
             if (on ? lights.HeadlightsOn : !job.Lit) return;
+            // Whoever got in keeps the light; the switch is theirs from here on.
+            if (!on && job.Car.IsOccupied) { Core.Log.Msg("[Summon] #" + job.CarId + " headlights stay on for its driver."); return; }
             job.Lit = on;
             lights.HeadlightsOn = on;
             Core.Log.Msg("[Summon] #" + job.CarId + " headlights " + (on ? "on" : "off") + ".");

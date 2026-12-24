@@ -182,6 +182,32 @@ namespace Yesla.Driving
             if (tone != null && !Clips.PlayCabin(tone, 0.6f)) Core.Log.Warning("[Banter] the tone '" + tone + "' did not play.");
         }
 
+#if DEBUG
+        /// <summary>Console: shows one line now, by topic and number, without anybody driving.</summary>
+        internal static string Preview(string topicText, int pick)
+        {
+            if (!Enum.TryParse(topicText, true, out Topic topic)) return "no topic '" + topicText + "' - " + string.Join(", ", Enum.GetNames(typeof(Topic)));
+            Show(topic, Mathf.Clamp(pick, 0, Lines[topic].Length - 1));
+            return topic + ": " + Text;
+        }
+
+        /// <summary>Console: the lines that do not fit their card in the current language, or that have no translation.</summary>
+        internal static string CheckFit()
+        {
+            int count = 0, same = 0;
+            var bad = new List<string>();
+            foreach (var topic in Lines)
+                foreach (string line in topic.Value)
+                {
+                    count++;
+                    string text = L10n.T(line);
+                    if (text == line) same++;
+                    if (!Visual.VizOverlay.LineFits(text, topic.Key == Topic.Rating || topic.Key == Topic.RatingKerb)) bad.Add(text);
+                }
+            return count + " lines, " + same + " as in English, " + bad.Count + " too long" + (bad.Count > 0 ? ": " + string.Join(" / ", bad) : "");
+        }
+#endif
+
         internal static void Reset()
         {
             Text = string.Empty;

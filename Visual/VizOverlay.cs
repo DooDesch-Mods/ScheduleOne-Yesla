@@ -153,6 +153,16 @@ namespace Yesla.Visual
             }
         }
 
+#if DEBUG
+        /// <summary>Whether a line of the car fits its card: one row under the stars, two rows without them.</summary>
+        internal static bool LineFits(string text, bool stars)
+        {
+            if (_line == null) { Core.Log.Warning("[Viz] no overlay yet - open the visualisation before measuring."); return false; }
+            Vector2 room = _line.rectTransform.sizeDelta;
+            return _line.GetPreferredValues(text, room.x, 10f).y <= (stars ? room.y * 0.55f : room.y);
+        }
+#endif
+
         /// <summary>Minutes left at three quarters of the speed limit, the road AI's usual pace through town.</summary>
         private static int Minutes(VizInfo info)
         {
