@@ -43,6 +43,7 @@ namespace Yesla.Phone
         private static bool? _iconShown;
         private static int _pushedState = int.MinValue;
         private static int _pushedPlaces = int.MinValue;
+        private static bool _wasOnScreen;
 
         internal static void Register()
         {
@@ -52,7 +53,7 @@ namespace Yesla.Phone
                 .OnCall("yesla.send.place", id => Guard("send.place", () => SendPlace(id)))
                 .OnCall("yesla.send.point", xy => Guard("send.point", () => SendPoint(xy)))
                 .OnCall("yesla.clear", _ => Guard("clear", Clear))
-                .OnCall("yesla.profile", id => Guard("profile", () => DriveProfile.Select(id) != null ? "ok" : "error:Unknown drive profile."))
+                .OnCall("yesla.profile", id => Guard("profile", () => DriveProfile.Select(id) != null ? "ok" : "error:" + L10n.T("Unknown drive profile.")))
                 .OnCall("yesla.parking", mode => Guard("parking", () => SetParking(mode)))
                 .OnCall("yesla.summon", _ => Guard("summon", ToggleSummon))
                 .OnCall("yesla.goto", _ => Guard("goto", GoToTarget))
@@ -84,7 +85,10 @@ namespace Yesla.Phone
 
             MapPicture.Ensure(_app);
             UpdateIcon(now);
-            if (!_app.IsOnScreen) return;
+            bool onScreen = _app.IsOnScreen;
+            bool opened = onScreen && !_wasOnScreen;
+            _wasOnScreen = onScreen;
+            if (!onScreen) return;
 
             LandVehicle mine = MyCar();
             MapRoute.Update(mine);
@@ -96,6 +100,8 @@ namespace Yesla.Phone
                 _pushedState = state;
                 _app.Emit("yesla.changed", "");
             }
+            // After the state, so the page centres its map on where the car is now.
+            if (opened) _app.Emit("yesla.opened", "");
 
             if (now >= _nextPlaces)
             {
@@ -259,7 +265,7 @@ namespace Yesla.Phone
         private static string SetParking(string mode)
         {
             string m = (mode ?? string.Empty).Trim().ToLowerInvariant();
-            if (m != "auto" && m != "reverse" && m != "forward") { Core.Log.Warning("[App] unknown parking direction '" + mode + "'."); return "error:Unknown parking direction."; }
+            if (m != "auto" && m != "reverse" && m != "forward") { Core.Log.Warning("[App] unknown parking direction '" + mode + "'."); return "error:" + L10n.T("Unknown parking direction."); }
             Preferences.ParkDirection = m;
             Core.Log.Msg("[App] autopark set to " + (m == "auto" ? "pick per spot" : m == "reverse" ? "backwards" : "nose first") + ".");
             return "ok";
@@ -318,7 +324,7 @@ namespace Yesla.Phone
         private static string SendPlace(string id)
         {
             Place place = Places.Find(id);
-            if (place == null) { Core.Log.Warning("[App] send: no place with id '" + id + "'."); return "error:That place is gone."; }
+            if (place == null) { Core.Log.Warning("[App] send: no place with id '" + id + "'."); return "error:" + L10n.T("That place is gone."); }
             Autopilot.SetDestination(place.World, place.Label);
             Core.Log.Msg("[App] destination sent: " + place.Label + " (" + place.Kind + ") at " + place.World.ToString("F0") + ".");
             return "ok";
@@ -364,11 +370,10 @@ namespace Yesla.Phone
         private static string GoToTarget()
         {
             Vector3? dest = Autopilot.Destination;
-            if (dest == null) { Core.Log.Msg("[App] go to target: no destination sent."); return "error:Send a destination first."; }
+            if (dest == null) { Core.Log.Msg("[App] go to target: no destination sent."); return "error:" + L10n.T("Send a destination first."); }
             return Answer(Summon.SendTo(MyCar(), dest.Value, Autopilot.DestinationLabel));
         }
 
-        /// <summary>A refusal reason becomes the page's "error:" answer, null becomes "ok".</summary>
         /// <summary>The Start/Stop button at the wheel: what the engage key does.</summary>
         private static string Engage()
         {
@@ -376,11 +381,12 @@ namespace Yesla.Phone
             return Autopilot.Engage(out string why) ? "ok" : Answer(char.ToUpperInvariant(why[0]) + why.Substring(1) + ".");
         }
 
+        /// <summary>A refusal reason, in English, becomes the page's translated "error:" answer, null becomes "ok".</summary>
         private static string Answer(string refused)
         {
             if (refused == null) return "ok";
             Core.Log.Msg("[App] refused on the phone: " + refused);
-            return "error:" + refused;
+            return "error:" + L10n.T(refused);
         }
 
         /// <summary>

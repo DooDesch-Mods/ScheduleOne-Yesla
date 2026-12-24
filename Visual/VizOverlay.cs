@@ -107,7 +107,7 @@ namespace Yesla.Visual
             {
                 _arrow.sharedMesh = arrow;
                 // Distances round to 10 m, so the last few metres would read "0 m".
-                _nextDistance.text = info.NextMetres < Now ? "Now" : Distance(info.NextMetres, imperial);
+                _nextDistance.text = info.NextMetres < Now ? L10n.T("Now") : Distance(info.NextMetres, imperial);
                 _nextWhat.text = what;
             }
 
@@ -116,7 +116,7 @@ namespace Yesla.Visual
             if (hasDest)
             {
                 _destName.text = info.Destination;
-                _destDetail.text = info.RouteMetres > 1f ? Distance(info.RouteMetres, imperial) + "  ·  " + Minutes(info) + " min" : "Ready";
+                _destDetail.text = info.RouteMetres > 1f ? Distance(info.RouteMetres, imperial) + "  ·  " + Minutes(info) + " min" : L10n.T("Ready");
             }
         }
 

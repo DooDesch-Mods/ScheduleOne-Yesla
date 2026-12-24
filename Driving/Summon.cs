@@ -183,7 +183,7 @@ namespace Yesla.Driving
                 return;
             }
             PathFollower.Attach(car, "Summon", profile, reason => Finish(job, SummonState.Failed,
-                reason == "stuck" ? L10n.T("Your car got stuck.") : reason == "checkpoint" ? L10n.T("A police checkpoint blocks the way.") : L10n.T("Summon stopped."), reason),
+                reason == "stuck" ? "Your car got stuck." : reason == "checkpoint" ? "A police checkpoint blocks the way." : "Summon stopped.", reason),
                 driverless: true);
             Report(carId, goTo ? SummonState.Going : SummonState.Coming, goTo ? job.Label : string.Empty);
             Core.Log.Msg("[Summon] " + car.VehicleName + " #" + carId + " drives to " + (goTo ? job.Label : requester) + " at " + playerAt.ToString("F0") + ", " + distance.ToString("F0") + " m away.");
@@ -577,6 +577,7 @@ namespace Yesla.Driving
             catch (Exception e) { Core.Log.Error("[Summon] could not release #" + job.CarId + ": " + e.Message); }
         }
 
+        /// <param name="message">English; each peer translates it into its own language in <see cref="ApplyState"/>.</param>
         private static void Report(int carId, SummonState state, string message) =>
             YeslaNet.ToAll("summon", carId.ToString(CultureInfo.InvariantCulture), state.ToString(), message ?? string.Empty);
 
@@ -589,6 +590,8 @@ namespace Yesla.Driving
                 Core.Log.Warning("[Summon] unreadable status '" + carIdText + "' '" + stateText + "'.");
                 return;
             }
+            // The message of a car on its way to a target is that place's name, not a text of this mod.
+            if (state != SummonState.Going) message = L10n.T(message);
             Status[carId] = (state, message);
             Revision++;
             LandVehicle car = Fleet.FindById(carId);

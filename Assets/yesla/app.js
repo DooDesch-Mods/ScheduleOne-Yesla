@@ -911,4 +911,16 @@ renderAll();
 var start = state.car || state.player;
 if (start) { zoom = ZOOM_START * scale(); centreOn(start.x, start.y); } else apply();
 
+// The page lives on while the phone is away. Opened again after the car has moved, the map goes to the car; with the
+// car where it was, the view stays as the player left it.
+var MOVED = 0.005;
+s1.on('yesla.opened', function () {
+  read();
+  var now = state.car || state.player;
+  if (now && (!start || Math.abs(now.x - start.x) > MOVED || Math.abs(now.y - start.y) > MOVED)) {
+    start = now;
+    centreOn(now.x, now.y);
+  }
+});
+
 window.addEventListener('languagechange', function () { renderTabs(); renderAll(); });
