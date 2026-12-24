@@ -32,6 +32,8 @@ namespace Yesla.Driving
             internal bool Solid;
             /// <summary>No ground was found.</summary>
             internal bool Hole;
+            /// <summary>The ground is pavement.</summary>
+            internal bool Walk;
         }
 
         private static readonly Dictionary<long, Spot> Cells = new Dictionary<long, Spot>(1 << 16);
@@ -56,16 +58,18 @@ namespace Yesla.Driving
             var spot = new Spot { Height = y };
             var from = new Vector3(x, y + From, z);
             if (!Physics.Raycast(from, Vector3.down, out RaycastHit hit, Depth, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) { spot.Hole = true; return spot; }
-            if (Fixed(hit.collider)) spot.Height = hit.point.y;
+            Collider ground = hit.collider;
+            if (Fixed(ground)) spot.Height = hit.point.y;
             else
             {
                 float best = float.MinValue;
                 var all = Physics.RaycastAll(from, Vector3.down, Depth, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                 for (int i = 0; i < all.Length; i++)
-                    if (all[i].point.y > best && Fixed(all[i].collider)) best = all[i].point.y;
+                    if (all[i].point.y > best && Fixed(all[i].collider)) { best = all[i].point.y; ground = all[i].collider; }
                 if (best == float.MinValue) { spot.Hole = true; return spot; }
                 spot.Height = best;
             }
+            spot.Walk = ground.name.IndexOf("sidewalk", StringComparison.OrdinalIgnoreCase) >= 0;
             if (spot.Height - y > TopOfThing) { spot.Solid = true; return spot; }
             var middle = new Vector3(x, spot.Height + (SlabFrom + SlabTo) * 0.5f, z);
             var inside = Physics.OverlapBox(middle, SlabHalf, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -108,15 +112,19 @@ namespace Yesla.Driving
             return true;
         }
 
-        /// <summary>The ground under the four wheels: the mean height, and the largest step against <paramref name="was"/>.</summary>
-        internal static float Wheels(CarShape car, Pose p, float y, float[] was, float[] now, out float step)
+        /// <summary>The ground under the four wheels: the mean height, and the largest step against <paramref name="was"/>.
+        /// <paramref name="walk"/> is true with a wheel on pavement.</summary>
+        internal static float Wheels(CarShape car, Pose p, float y, float[] was, float[] now, out float step, out bool walk)
         {
             step = 0f;
+            walk = false;
             float sum = 0f;
             for (int i = 0; i < 4; i++)
             {
                 float a = i < 2 ? 0f : car.Wheelbase, r = (i & 1) == 0 ? -car.HalfTrack : car.HalfTrack;
-                float h = At(p.X + p.Fx * a + p.Fz * r, p.Z + p.Fz * a - p.Fx * r, y).Height;
+                Spot at = At(p.X + p.Fx * a + p.Fz * r, p.Z + p.Fz * a - p.Fx * r, y);
+                float h = at.Height;
+                walk |= at.Walk;
                 now[i] = h;
                 sum += h;
                 if (was != null) step = MathF.Max(step, MathF.Abs(h - was[i]));

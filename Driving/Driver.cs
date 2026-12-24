@@ -39,7 +39,7 @@ namespace Yesla.Driving
         private static readonly List<Drive> Ticking = new List<Drive>();
 
         /// <summary>The numbers <c>yesla trace</c> writes for each frame.</summary>
-        internal struct TraceState { internal float Cte, Offset, PlanKmh; internal string State, Manoeuvre, Why; }
+        internal struct TraceState { internal float Cte, Offset, PlanKmh, Ask, Learned; internal string State, Manoeuvre, Why; }
 
         internal static void Start(DriveOrder order)
         {

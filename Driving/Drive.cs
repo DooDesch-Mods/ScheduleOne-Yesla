@@ -432,7 +432,14 @@ namespace Yesla.Driving
         private void StartMove()
         {
             _tracks.Clear();
-            foreach (Track t in _plan.Tracks) { t.Plan(1.3f); _tracks.Enqueue(t); }
+            for (int i = 0; i < _plan.Tracks.Count; i++)
+            {
+                Track t = _plan.Tracks[i];
+                // Back on the line the car rolls on; only a change of direction and a parking spot are a stop.
+                if (i == _plan.Tracks.Count - 1 && t.Dir > 0 && _purpose is Purpose.Join or Purpose.Pass) t.EndSpeed = _profile.ManoeuvreKmh / 3.6f;
+                t.Plan(1.3f);
+                _tracks.Enqueue(t);
+            }
             if (_purpose == Purpose.Park)
             {
                 _spot = (ParkTarget)_plan.Reached.Tag;
@@ -987,7 +994,7 @@ namespace Yesla.Driving
         internal Driver.TraceState Trace() => new Driver.TraceState
         {
             State = _phase == Phase.Move && (_purpose == Purpose.Park || _purpose == Purpose.Kerb) || _phase == Phase.Think && _purpose == Purpose.Park ? "Parking" : "Driving",
-            Cte = _beside, Offset = _turned * Mathf.Rad2Deg, PlanKmh = _wantKmh, Manoeuvre = _phase + (_purpose != Purpose.None ? "/" + _purpose : ""), Why = _why,
+            Cte = _beside, Offset = _turned * Mathf.Rad2Deg, PlanKmh = _wantKmh, Ask = _control.Accel, Learned = _control.Learned, Manoeuvre = _phase + (_purpose != Purpose.None ? "/" + _purpose : ""), Why = _why,
         };
 
         private static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }

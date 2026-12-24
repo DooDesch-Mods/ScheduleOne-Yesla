@@ -7,8 +7,9 @@ namespace Yesla.Driving
     /// Turns "this much acceleration, this much steering" into the car's own throttle and wheel angle.
     ///
     /// Throttle and brake are worked out from the car's torque and brake curves, so the same request gives the same
-    /// acceleration at any speed and on a tuned car; what is left over (a slope, drag) is learned while driving. Below
-    /// 4 km/h the game drives a negative throttle backwards instead of braking, so the last bit of a stop and standing
+    /// acceleration at any speed and on a tuned car. The wheels answer about a tenth of a second late and roll with
+    /// a drag of their own; what a pedal really gave is compared with a model that has the same delay, and the rest (drag,
+    /// a slope) is learned from that. Below 4 km/h the game drives a negative throttle backwards instead of braking, so the last bit of a stop and standing
     /// still are done on the car's body.
     /// </summary>
     internal sealed class CarControl
@@ -16,9 +17,13 @@ namespace Yesla.Driving
         private const float BodyBrakeBelow = 1.25f;      // m/s, just above the game's 4 km/h
         private const float WheelRate = 110f;            // degrees a second
         private const float Coast = 0.35f;               // m/s² that are let go instead of touching a pedal
+        private const float Rolling = 1.3f;              // m/s² the car loses with no pedal at all, where learning starts
+        private const float Delay = 0.1f;                // s until the wheels answer a pedal
+        private const float Watch = 8f, Learn = 12f;     // how fast the model follows the car, and how fast the rest is learned
 
         private readonly CarShape _shape;
-        private float _accel, _extra, _angle, _lastV;
+        private float _accel, _extra = Rolling, _angle, _late, _modelV;
+        private bool _watching;
         private int _pedal;
 
         internal CarControl(CarShape shape) { _shape = shape; }
@@ -26,6 +31,7 @@ namespace Yesla.Driving
         /// <summary>The acceleration asked for last, in driving direction.</summary>
         internal float Accel => _accel;
         internal float WheelAngle => _angle;
+        internal float Learned => _extra;
 
         internal void Take(LandVehicle car)
         {
@@ -71,23 +77,18 @@ namespace Yesla.Driving
         internal void Push(LandVehicle car, float v, float accel, float jerk, int dir, float dt)
         {
             if (dt <= 0f) return;
-            float was = _accel;
-            // Letting go of the brake to a stop is quicker than getting onto it; a stop must not overshoot.
-            _accel = Mathf.MoveTowards(_accel, accel, jerk * dt);
-            float got = (v - _lastV) / dt;
-            _lastV = v;
-            if (MathF.Abs(v) > BodyBrakeBelow && MathF.Abs(got) < 12f)
-                _extra = Mathf.Clamp(_extra + (was - got) * dt * 0.6f, -2.5f, 2.5f);
-            else _extra = Mathf.MoveTowards(_extra, 0f, dt);
-
+            Compare(v, dt);
+            // Letting go of the brake is quicker than getting onto it, so a stop does not come out short.
+            _accel = Mathf.MoveTowards(_accel, accel, (_accel < 0f && accel > _accel ? MathF.Max(jerk, 12f) : jerk) * dt);
+            float need = _accel + _extra;
             if (v < BodyBrakeBelow && _accel < 0f)
             {
                 car.throttleOverride = 0f;
                 _pedal = -1;
-                Slow(car, -_accel * dt);
+                // The drag goes on slowing the car by itself, so the body only takes what is missing.
+                Slow(car, MathF.Max(0f, -need) * dt);
                 return;
             }
-            float need = _accel + _extra;
             if (_pedal >= 0 && need < 0f && need > -Coast && accel > -Coast) { car.throttleOverride = 0f; return; }
             if (_pedal < 0 && need > 0f && need < Coast * 0.5f) { car.throttleOverride = 0f; return; }
             _pedal = need >= 0f ? 1 : -1;
@@ -106,10 +107,21 @@ namespace Yesla.Driving
             car.throttleOverride = Mathf.Clamp(pedal, -1f, 1f) * dir;
         }
 
+        /// <summary>Learns what the car does beyond what was asked, from its speed against a model of it.</summary>
+        private void Compare(float v, float dt)
+        {
+            float step = MathF.Min(dt, 0.1f);
+            if (!_watching || dt > 0.15f) { _modelV = v; _late = _accel; _watching = true; return; }
+            _late += (_accel - _late) * MathF.Min(1f, step / Delay);
+            float off = v - _modelV;
+            _modelV += (_late + Watch * off) * step;
+            if (v > 0.3f && MathF.Abs(off) < 1f) _extra = Mathf.Clamp(_extra - Learn * off * step, -2.5f, 3.5f);
+        }
+
         /// <summary>Stands still, against a slope as well.</summary>
         internal void Hold(LandVehicle car, float dt)
         {
-            _accel = 0f; _extra = 0f; _lastV = 0f; _pedal = 0;
+            _accel = 0f; _pedal = 0; _watching = false;
             car.throttleOverride = 0f;
             Slow(car, 6f * dt);
         }

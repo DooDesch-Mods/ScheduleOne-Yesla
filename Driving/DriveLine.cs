@@ -38,6 +38,7 @@ namespace Yesla.Driving
         /// <summary>Points at the end of a finished piece that the next piece may still move.</summary>
         private const int Overlap = 15;
         private const float TightKmh = 14f;
+        private const float DipSpan = 2f, DipAccel = 1.5f, SlowestDip = 2.5f;     // m, m/s² up or down, m/s
 
         private readonly CarShape _car;
         private readonly List<Vector3> _base = new List<Vector3>();
@@ -230,10 +231,12 @@ namespace Yesla.Driving
         private static float Room(Vector3 p, Vector3 dir, float y)
         {
             float was = y;
+            // A dropped kerb has no step; there the pavement itself is the edge. A way that runs on pavement keeps its room.
+            bool walk = GroundMap.At(p.x, p.z, y).Walk;
             for (float r = GroundMap.Cell; r <= Reach; r += GroundMap.Cell)
             {
                 GroundMap.Spot c = GroundMap.At(p.x + dir.x * r, p.z + dir.z * r, was);
-                if (c.Solid || c.Hole || MathF.Abs(c.Height - was) > GroundMap.KerbStep) return r - GroundMap.Cell * 0.5f;
+                if (c.Solid || c.Hole || (c.Walk && !walk) || MathF.Abs(c.Height - was) > GroundMap.KerbStep) return r - GroundMap.Cell * 0.5f;
                 was = c.Height;
             }
             return Reach;
@@ -375,10 +378,24 @@ namespace Yesla.Driving
                 float k = 0f;
                 for (int m = Math.Max(0, i - 1); m <= Math.Min(Count - 1, i + 1); m++) k = MathF.Max(k, MathF.Abs(K[m]));
                 if (k > 1e-3f) v = MathF.Min(v, MathF.Sqrt(_profile.LateralAccel / k));
+                float dip = Dip(i);
+                if (dip > 0.02f) v = MathF.Min(v, MathF.Max(SlowestDip, MathF.Sqrt(DipAccel / dip)));
                 if (_tight[i]) v = MathF.Min(v, TightKmh / 3.6f);
                 Limit[i] = v;
             }
             Replan();
+        }
+
+        /// <summary>
+        /// How sharply the road bends upwards or downwards around a point, in slope per metre. At the foot of a steep
+        /// ramp a fast car dips and its nose meets the ground.
+        /// </summary>
+        private float Dip(int i)
+        {
+            int span = Math.Max(1, (int)MathF.Round(DipSpan / Step)), a = i - span, b = i + span;
+            if (a < 0 || b >= Count) return 0f;
+            float before = (Y[i] - Y[a]) / MathF.Max(0.1f, S[i] - S[a]), after = (Y[b] - Y[i]) / MathF.Max(0.1f, S[b] - S[i]);
+            return MathF.Abs(after - before) / DipSpan;
         }
 
         internal void Replan() => Plan(_profile.BrakeDecel * 0.8f);

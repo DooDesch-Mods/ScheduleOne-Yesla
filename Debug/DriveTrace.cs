@@ -18,7 +18,7 @@ namespace Yesla.Debugging
     internal static class DriveTrace
     {
         private const string Header =
-            "t,dt,x,y,z,yaw,kmh,target,plan,throttle,steer,wheels,cte,offset,state,manoeuvre,why,walk,nearest,reduction,hit,hitms";
+            "t,dt,x,y,z,yaw,kmh,ask,plan,throttle,steer,wheels,cte,offset,state,manoeuvre,why,walk,nearest,learned,hit,hitms";
 
         private static readonly StringBuilder Rows = new StringBuilder();
         private static LandVehicle _car;
@@ -68,11 +68,11 @@ namespace Yesla.Debugging
             Driver.TraceState s = Driver.TraceOf(car);
             Cell(Time.time - _start); Cell(Time.deltaTime); Cell(p.x); Cell(p.y); Cell(p.z);
             Cell(car.transform.eulerAngles.y); Cell(car.Speed_Kmh);
-            Cell(s.PlanKmh); Cell(s.PlanKmh);
+            Cell(s.Ask); Cell(s.PlanKmh);
             Cell(car.throttleOverride); Cell(car.steerOverride); Cell(car.CurrentSteerAngle);
             Cell(s.Cte); Cell(s.Offset);
             Text(s.State); Text(s.Manoeuvre); Text(s.Why);
-            Cell(WheelsOnWalk(car)); Cell(NearestCar(car, p)); Cell(1f);
+            Cell(WheelsOnWalk(car)); Cell(NearestCar(car, p)); Cell(s.Learned);
             Text(hit);
             Rows.Append(hitSpeed.ToString("F2", CultureInfo.InvariantCulture)).Append('\n');
             _count++;

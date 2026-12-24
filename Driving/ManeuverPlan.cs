@@ -40,7 +40,7 @@ namespace Yesla.Driving
 
         private const float Arc = 0.9f, CellSize = 0.45f;
         private const int Headings = 40;
-        private const float ChangeSeconds = 2.2f, KerbSeconds = 1.6f, BendSeconds = 0.06f;
+        private const float ChangeSeconds = 2.2f, KerbSeconds = 1.6f, BendSeconds = 0.06f, WalkSeconds = 0.6f;    // the last one for each metre on pavement
         private const float StraightInMetres = 1.2f;
         private static readonly float[] Bends = { 0f, 1f, -1f, 0.5f, -0.5f };
 
@@ -140,7 +140,7 @@ namespace Yesla.Driving
 
         private void Expand(int at, Node n)
         {
-            GroundMap.Wheels(_car, n.P, n.Y, null, _w0, out _);
+            GroundMap.Wheels(_car, n.P, n.Y, null, _w0, out _, out _);
             for (int dir = 1; dir >= -1; dir -= 2)
                 foreach (float b in Bends)
                 {
@@ -150,8 +150,9 @@ namespace Yesla.Driving
                     if (bend != n.Bend) cost += BendSeconds * MathF.Abs(bend - n.Bend) / _maxBend;
                     if (cost + Guess(n.P) - Arc / _forward * 1.2f >= _best) continue;
                     Pose p = n.P.Move(dir * Arc, bend);
-                    float y = GroundMap.Wheels(_car, p, n.Y, _w0, _w1, out float step);
+                    float y = GroundMap.Wheels(_car, p, n.Y, _w0, _w1, out float step, out bool walk);
                     if (step > GroundMap.WallStep) continue;
+                    if (walk) cost += WalkSeconds * Arc;
                     if (step > GroundMap.KerbStep) cost += KerbSeconds;
                     if (!Free(n.P.Move(dir * Arc * 0.5f, bend), n.Y) || !Free(p, y)) continue;
                     long key = Key(p, dir);
@@ -203,7 +204,7 @@ namespace Yesla.Driving
 
         private bool Drivable(Node n, int dir, Goal goal, ref float cost)
         {
-            GroundMap.Wheels(_car, n.P, n.Y, null, _w0, out _);
+            GroundMap.Wheels(_car, n.P, n.Y, null, _w0, out _, out _);
             Pose p = n.P;
             float y = n.Y;
             int legs = _tail.Count + (goal.StraightIn != 0 ? 1 : 0);
@@ -215,8 +216,9 @@ namespace Yesla.Driving
                 for (int k = 1; k <= steps; k++)
                 {
                     Pose q = p.Move(dir * leg.Length * k / steps, leg.Bend);
-                    y = GroundMap.Wheels(_car, q, y, _w0, _w1, out float step);
+                    y = GroundMap.Wheels(_car, q, y, _w0, _w1, out float step, out bool walk);
                     if (step > GroundMap.WallStep) return false;
+                    if (walk) cost += WalkSeconds * leg.Length / steps;
                     if (step > GroundMap.KerbStep) cost += KerbSeconds;
                     Array.Copy(_w1, _w0, 4);
                     if (!Free(q, y) && !(q.DistanceTo(goal.Pose) < 2.5f && GroundMap.Clear(_car, q, y, 0.05f, _blocks))) return false;
