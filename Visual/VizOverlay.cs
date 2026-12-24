@@ -1,14 +1,17 @@
+using System;
+using System.Collections.Generic;
 using DooDesch.Localization;
 using Il2CppScheduleOne.DevUtilities;
 using Il2CppTMPro;
+using P2 = System.Numerics.Vector2;
+using P3 = System.Numerics.Vector3;
 
 namespace Yesla.Visual
 {
     /// <summary>
-    /// The text inside the visualisation picture, laid out like Tesla's driving screen: speed and the speed limit sign
-    /// top left with the Assisted Driving state under them, the next-turn card top right of them, the destination card
-    /// bottom right. It is world text hung one metre in front of the stand-in camera, so it is part of the rendered
-    /// texture and shows on the HUD, the full-screen view and the car's centre screen alike.
+    /// The text on the visualisation: speed and the speed limit sign top left, the next turn top right, and one line at
+    /// the bottom - what the car says, or else where it goes, with the way that is left beside it. Positions are pixels
+    /// of a 470 x 366 panel, the size on a 1080p screen.
     /// </summary>
     internal static class VizOverlay
     {
@@ -16,158 +19,211 @@ namespace Yesla.Visual
         /// speed and the limit here, so both read like the number at the bottom right.</summary>
         internal const float ShownSpeed = 1.4f;
 
-        private const float Depth = 1f;
-
-        // The layout is written for a frame 0.597 x 0.466 half-size at one metre; the root scales it to the camera.
-        private const float W = 0.597f, H = 0.466f;
+        private const float High = 366f, Wide = High * VizScene.Aspect;
+        private const float Pad = 18f;
+        private const float FootRoom = 320f;   // what is left of the bottom line beside the distance
 
         /// <summary>Below this many metres the next step reads "now" instead of a distance.</summary>
         private const float Now = 10f;
 
-        private static readonly Color Blue = new Color(0.45f, 0.72f, 1f);
-        private static readonly Color Grey = new Color(0.84f, 0.86f, 0.89f);
-        private static readonly Color Card = new Color(0.098f, 0.106f, 0.118f);
+        private static readonly Color Blue = VizPaint.Hex(0x5AA2FF), Grey = VizPaint.Hex(0xA9B3C4), Orange = VizPaint.Hex(0xFFC46B), Dark = VizPaint.Hex(0x090B10);
 
-        private static TextMeshPro _speed, _unit, _limit, _limitTitle, _state, _nextDistance, _nextWhat, _destName, _destDetail, _line;
-        private static GameObject _nextCard, _destCard, _lineCard, _stars;
-        private static MeshFilter _arrow;
-        private static Mesh _left, _right, _pin;
+        private static TextMeshPro _speed, _unit, _limit, _limitTitle, _distance, _what, _say, _detail;
+        private static readonly List<TextMeshPro> All = new List<TextMeshPro>();
+        private static readonly Dictionary<IntPtr, string> Written = new Dictionary<IntPtr, string>();
+        private static Mesh _square, _sign, _signInner, _left, _right, _pin, _star, _arrow;
+        private static Material _topMat, _bottomMat, _white, _black, _blue, _gold;
+        private static float _signX, _arrowX, _starsY;
+        private static bool _stars;
         private static TMP_FontAsset _font;
 
-        internal static void Build(Camera cam)
+        internal static void Build(Transform root)
         {
             _font = FindFont();
-            float h = Depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
-            Transform root = new GameObject("YeslaViz_Overlay") { layer = VizScene.Layer }.transform;
-            root.SetParent(cam.transform, false);
-            root.localPosition = new Vector3(0f, 0f, Depth);
-            root.localScale = Vector3.one * (h / H);
-
-            // One dark band behind everything at the top: buildings and cars drawn there would eat the small text.
-            Quad(root, "TopBand", new Vector2(0f, H - 0.135f), new Vector2(W * 2f + 0.02f, 0.27f), Card, 0.02f);
-            _speed = Text(root, "Speed", new Vector2(-W + 0.04f, H - 0.03f), new Vector2(0.3f, 0.14f), 1.25f, TextAlignmentOptions.TopLeft, Color.white);
-            _unit = Text(root, "Unit", new Vector2(-W + 0.045f, H - 0.155f), new Vector2(0.3f, 0.05f), 0.36f, TextAlignmentOptions.TopLeft, Grey);
-            _state = Text(root, "State", new Vector2(-W + 0.045f, H - 0.208f), new Vector2(0.4f, 0.05f), 0.42f, TextAlignmentOptions.TopLeft, Blue);
-
-            // US speed limit sign: white, black border, "SPEED LIMIT" over the number.
-            Quad(root, "LimitBorder", new Vector2(-W + 0.31f, H - 0.115f), new Vector2(0.118f, 0.158f), Color.black, 0.012f);
-            Quad(root, "LimitSign", new Vector2(-W + 0.31f, H - 0.115f), new Vector2(0.106f, 0.146f), Color.white, 0.01f);
-            _limitTitle = Text(root, "LimitTitle", new Vector2(-W + 0.31f - 0.053f, H - 0.048f), new Vector2(0.106f, 0.05f), 0.15f, TextAlignmentOptions.Top, Color.black);
-            _limitTitle.lineSpacing = -30f;
-            _limit = Text(root, "Limit", new Vector2(-W + 0.31f - 0.053f, H - 0.1f), new Vector2(0.106f, 0.08f), 0.58f, TextAlignmentOptions.Top, Color.black);
-
-            // Next-turn card: arrow, distance in bold, what happens there in grey.
-            const float cardLeft = -W + 0.42f, cardTop = H - 0.035f;
-            var cardSize = new Vector2(0.74f, 0.16f);
-            _nextCard = Quad(root, "NextCard", new Vector2(cardLeft + cardSize.x * 0.5f, cardTop - cardSize.y * 0.5f), cardSize, Card, 0.01f);
-            Transform card = _nextCard.transform;
-            _left = Arrow(false);
-            _right = Arrow(true);
+            All.Clear();
+            Written.Clear();
+            _square = VizPaint.Square(true);
+            _sign = Rounded("Sign", 34f, 42f, 5f);
+            _signInner = Rounded("SignInner", 32f, 40f, 4f);
+            // The arrows are drawn on a 30 px grid, Y down, with a round 4 px pen.
+            _left = Pen("Left", 1f);
+            _right = Pen("Right", -1f);
             _pin = Pin();
-            var arrowGo = new GameObject("Arrow") { layer = VizScene.Layer };
-            arrowGo.transform.SetParent(card, false);
-            arrowGo.transform.localPosition = new Vector3(-cardSize.x * 0.5f + 0.075f, 0f, -0.002f);
-            _arrow = arrowGo.AddComponent<MeshFilter>();
-            var ar = arrowGo.AddComponent<MeshRenderer>();
-            ar.sharedMaterial = VizScene.Flat(Color.white);
-            ar.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _nextDistance = Text(card, "NextDistance", new Vector2(-cardSize.x * 0.5f + 0.15f, 0.07f), new Vector2(0.34f, 0.08f), 0.62f, TextAlignmentOptions.TopLeft, Color.white, -0.01f);
-            _nextWhat = Text(card, "NextWhat", new Vector2(-cardSize.x * 0.5f + 0.152f, 0f), new Vector2(0.58f, 0.06f), 0.4f, TextAlignmentOptions.TopLeft, Grey, -0.01f);
+            _star = Star();
+            _topMat = VizPaint.Layer(Dark, VizPaint.Texture("YeslaViz_Top", 4, 128, (u, v) => (1f, 1f, 1f, Ease((v - 0.2f) / 0.62f))));
+            _bottomMat = VizPaint.Layer(Dark, VizPaint.Texture("YeslaViz_Bottom", 4, 64, (u, v) => (1f, 1f, 1f, Ease((1f - v) / 0.6f))));
+            _white = VizPaint.Layer(Color.white);
+            _black = VizPaint.Layer(VizPaint.Hex(0x111111));
+            _blue = VizPaint.Layer(Blue);
+            _gold = VizPaint.Layer(VizPaint.Hex(0xFFC833));
 
-            // Destination card, bottom right.
-            var destSize = new Vector2(0.62f, 0.15f);
-            _destCard = Quad(root, "DestCard", new Vector2(W - 0.03f - destSize.x * 0.5f, -H + 0.03f + destSize.y * 0.5f), destSize, Card, 0.01f);
-            Transform dest = _destCard.transform;
-            _destName = Text(dest, "DestName", new Vector2(-destSize.x * 0.5f + 0.03f, 0.06f), new Vector2(destSize.x - 0.06f, 0.06f), 0.44f, TextAlignmentOptions.TopLeft, Color.white, -0.01f);
-            _destDetail = Text(dest, "DestDetail", new Vector2(-destSize.x * 0.5f + 0.03f, -0.006f), new Vector2(destSize.x - 0.06f, 0.05f), 0.38f, TextAlignmentOptions.TopLeft, Grey, -0.01f);
-
-            // What the car says: a card under the top band, with five stars above the text when it reviews itself.
-            var lineSize = new Vector2(W * 2f - 0.06f, 0.15f);
-            _lineCard = Quad(root, "LineCard", new Vector2(0f, H - 0.29f - lineSize.y * 0.5f), lineSize, Card, 0.008f);
-            _line = Text(_lineCard.transform, "Line", new Vector2(-lineSize.x * 0.5f + 0.03f, 0.062f), new Vector2(lineSize.x - 0.06f, lineSize.y - 0.02f), 0.44f, TextAlignmentOptions.Left, Color.white, -0.01f);
-            _line.enableWordWrapping = true;
-            _stars = new GameObject("Stars") { layer = VizScene.Layer };
-            _stars.transform.SetParent(_lineCard.transform, false);
-            for (int i = 0; i < 5; i++)
-            {
-                var star = new GameObject("Star") { layer = VizScene.Layer };
-                star.transform.SetParent(_stars.transform, false);
-                star.transform.localPosition = new Vector3(-lineSize.x * 0.5f + 0.065f + i * 0.075f, 0.033f, -0.01f);
-                star.AddComponent<MeshFilter>().sharedMesh = Star();
-                var sr = star.AddComponent<MeshRenderer>();
-                sr.sharedMaterial = VizScene.Flat(new Color(1f, 0.78f, 0.2f));
-                sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
-            _lineCard.SetActive(false);
-
-            // A long name ends in dots instead of running out of its card.
-            _destName.overflowMode = _nextWhat.overflowMode = TextOverflowModes.Ellipsis;
+            _speed = Panel("Speed", root, 46f, TextAlignmentOptions.TopLeft, Color.white, 120f, 60f);
+            _unit = Panel("Unit", root, 11.5f, TextAlignmentOptions.TopLeft, Grey, 80f, 18f);
+            _limitTitle = Panel("LimitTitle", root, 6.4f, TextAlignmentOptions.Top, Color.black, 32f, 18f);
+            _limitTitle.lineSpacing = -30f;
+            _limit = Panel("Limit", root, 18f, TextAlignmentOptions.Top, Color.black, 32f, 26f);
+            _distance = Panel("NextDistance", root, 17f, TextAlignmentOptions.TopLeft, Color.white, 200f, 24f);
+            _what = Panel("NextWhat", root, 12.5f, TextAlignmentOptions.TopLeft, Grey, 200f, 18f);
+            _say = Panel("Say", root, 14f, TextAlignmentOptions.BottomLeft, Color.white, FootRoom, 44f);
+            _detail = Panel("Detail", root, 13f, TextAlignmentOptions.BottomRight, Grey, 140f, 44f);
+            _what.overflowMode = TextOverflowModes.Ellipsis;
             Core.Log.Msg("[Viz] overlay text " + (_font != null ? "in " + _font.name : "in TextMeshPro's default font") + ".");
+        }
+
+        private static float Ease(float k) { k = Math.Clamp(k, 0f, 1f); return k * k * (3f - 2f * k); }
+
+        /// <summary>A text whose mesh is drawn by <see cref="VizPaint"/>; its own renderer is off. A font size of 10 is one unit high.</summary>
+        internal static TextMeshPro Text(string name, Transform root, float size, TextAlignmentOptions align, Color colour)
+        {
+            var go = new GameObject("YeslaViz_" + name) { layer = VizScene.Layer };
+            go.transform.SetParent(root, false);
+            var t = go.AddComponent<TextMeshPro>();
+            if (_font == null) _font = FindFont();
+            if (_font != null) t.font = _font;
+            t.fontSize = size;
+            t.alignment = align;
+            t.color = colour;
+            t.enableWordWrapping = false;
+            t.overflowMode = TextOverflowModes.Overflow;
+            t.renderer.enabled = false;
+            return t;
+        }
+
+        private static TextMeshPro Panel(string name, Transform root, float px, TextAlignmentOptions align, Color colour, float w, float h)
+        {
+            TextMeshPro t = Text(name, root, px * 10f, align, colour);
+            t.rectTransform.pivot = new Vector2(0f, 1f);
+            t.rectTransform.sizeDelta = new Vector2(w, h);
+            All.Add(t);
+            return t;
+        }
+
+        /// <summary>Lays a text out again only when it reads differently: that is the dear part of a text.</summary>
+        private static bool Write(TextMeshPro t, string text)
+        {
+            text ??= string.Empty;
+            if (Written.TryGetValue(t.Pointer, out string had) && had == text) return false;
+            Written[t.Pointer] = text;
+            t.text = text;
+            t.ForceMeshUpdate(true, true);
+            // Letters the font lacks sit in a second mesh, whose renderer comes on by itself.
+            foreach (TMP_SubMesh sub in t.GetComponentsInChildren<TMP_SubMesh>(true)) if (sub != null && sub.renderer != null) sub.renderer.enabled = false;
+            t.renderer.enabled = false;
+            return true;
         }
 
         internal static void Update(VizInfo info)
         {
             if (_speed == null) return;
             bool imperial = Imperial();
-            float speed = info.SpeedKmh * ShownSpeed, limit = info.LimitKmh * ShownSpeed;
-            _speed.text = Mathf.RoundToInt(imperial ? speed * 0.621371f : speed).ToString();
-            _unit.text = imperial ? "MPH" : "KM/H";
-            _limit.text = Mathf.RoundToInt(imperial ? limit * 0.621371f : limit).ToString();
-            _limitTitle.text = L10n.T("SPEED\nLIMIT");
-            _state.text = info.State ?? string.Empty;
-            _state.color = info.Driving ? Blue : Grey;
+            float scale = ShownSpeed * (imperial ? 0.621371f : 1f);
+            string speed = MathF.Round(info.SpeedKmh * scale).ToString("F0");
+            if (Write(_speed, speed)) _signX = Pad + 14f + 26.5f * Math.Max(2, speed.Length);
+            Write(_unit, imperial ? "mph" : "km/h");
+            Write(_limit, MathF.Round(info.LimitKmh * scale).ToString("F0"));
+            Write(_limitTitle, L10n.T("SPEED\nLIMIT"));
 
-            Mesh arrow = null;
-            string what = null;
+            _arrow = null;
+            string distance = string.Empty, what = string.Empty;
             switch (info.Next)
             {
-                case NextStep.Left: arrow = _left; what = L10n.T("Turn left"); break;
-                case NextStep.Right: arrow = _right; what = L10n.T("Turn right"); break;
-                case NextStep.Arrive: arrow = _pin; what = string.IsNullOrEmpty(info.Destination) ? L10n.T("Arrive") : info.Destination; break;
+                case NextStep.Left: _arrow = _left; what = L10n.T("Turn left"); break;
+                case NextStep.Right: _arrow = _right; what = L10n.T("Turn right"); break;
+                case NextStep.Arrive: _arrow = _pin; what = L10n.T("Arrive"); break;
             }
-            _nextCard.SetActive(arrow != null);
-            if (arrow != null)
+            // Distances round to 10 m, so the last few metres would read "0 m".
+            if (_arrow != null) distance = info.NextMetres < Now ? L10n.T("Now") : Distance(info.NextMetres, imperial);
+            // Without a turn ahead the corner says what the car is doing.
+            else what = info.State ?? string.Empty;
+            bool changed = Write(_distance, distance);
+            changed |= Write(_what, what);
+            _what.color = _arrow == null && info.Driving ? Blue : Grey;
+            if (changed)
             {
-                _arrow.sharedMesh = arrow;
-                // Distances round to 10 m, so the last few metres would read "0 m".
-                _nextDistance.text = info.NextMetres < Now ? L10n.T("Now") : Distance(info.NextMetres, imperial);
-                _nextWhat.text = what;
+                float wide = Math.Clamp(MathF.Max(_distance.preferredWidth, _what.preferredWidth), 1f, 200f);
+                _arrowX = Wide - Pad - wide;
             }
 
             bool says = Driving.Banter.Showing;
-            if (_lineCard.activeSelf != says) _lineCard.SetActive(says);
-            if (says)
+            _stars = says && Driving.Banter.Stars;
+            string line = says ? Driving.Banter.Text : info.Destination ?? string.Empty;
+            string detail = string.IsNullOrEmpty(info.Destination) ? string.Empty
+                : info.RouteMetres > 1f ? Distance(info.RouteMetres, imperial) + "   " + Minutes(info) + " min" : L10n.T("Ready");
+            if (Written.GetValueOrDefault(_say.Pointer) != line)
             {
-                bool stars = Driving.Banter.Stars;
-                _stars.SetActive(stars);
-                _line.text = Driving.Banter.Text;
-                _line.alignment = stars ? TextAlignmentOptions.BottomLeft : TextAlignmentOptions.Left;
+                // A long line takes the whole width and a second row; the distance steps aside for it.
+                bool wide = says && _say.GetPreferredValues(line, 10000f, 100f).x > FootRoom;
+                _say.enableWordWrapping = wide;
+                _say.overflowMode = says ? TextOverflowModes.Overflow : TextOverflowModes.Ellipsis;
+                _say.rectTransform.sizeDelta = new Vector2(wide ? Wide - Pad * 2f : FootRoom, 44f);
+                _detailHidden = wide;
+                Write(_say, line);
+                _starsY = High - 11f - (wide ? MathF.Min(_say.preferredHeight, 40f) : 19f) - 14f;
             }
+            _say.color = says ? Orange : Color.white;
+            Write(_detail, _detailHidden ? string.Empty : detail);
+        }
 
-            bool hasDest = !string.IsNullOrEmpty(info.Destination);
-            _destCard.SetActive(hasDest);
-            if (hasDest)
-            {
-                _destName.text = info.Destination;
-                _destDetail.text = info.RouteMetres > 1f ? Distance(info.RouteMetres, imperial) + "  ·  " + Minutes(info) + " min" : L10n.T("Ready");
-            }
+        private static bool _detailHidden;
+
+        /// <summary>Adds the panel's flat layers to the picture.</summary>
+        internal static void Draw()
+        {
+            if (_speed == null) return;
+            VizPaint.Flat(Wide * 0.5f, High * 0.5f);
+            VizPaint.Draw(_square, Box(0f, 0f, Wide, 150f), _topMat);
+            VizPaint.Draw(_square, Box(0f, High - 78f, Wide, 78f), _bottomMat);
+
+            VizPaint.Draw(_sign, At(_signX + 16f, 44f), _black);
+            VizPaint.Draw(_signInner, At(_signX + 16f, 44f), _white);
+            if (_arrow != null) VizPaint.Draw(_arrow, At(_arrowX - 26f, 43f), _blue);
+            for (int i = 0; _stars && i < 5; i++) VizPaint.Draw(_star, At(Pad + 9f + i * 21f, _starsY), _gold);
+
+            Place(_speed, Pad - 2f, 5f);
+            Place(_unit, Pad, 58f);
+            Place(_limitTitle, _signX, 28f);
+            Place(_limit, _signX, 40f);
+            Place(_distance, _arrowX, 21f);
+            Place(_what, _arrowX, _arrow != null ? 44f : 24f);
+            Place(_say, Pad, High - 11f - 44f);
+            Place(_detail, Wide - Pad - 140f, High - 11f - 44f);
+        }
+
+        /// <summary>Panel pixels, from the top left corner, to the picture's own space with its middle at zero.</summary>
+        private static Matrix4x4 At(float x, float y) => Matrix4x4.Translate(new Vector3(x - Wide * 0.5f, High * 0.5f - y, 0f));
+
+        private static Matrix4x4 Box(float x, float y, float w, float h) =>
+            Matrix4x4.TRS(new Vector3(x + w * 0.5f - Wide * 0.5f, High * 0.5f - y - h * 0.5f, 0f), Quaternion.identity, new Vector3(w, h, 1f));
+
+        private static void Place(TextMeshPro t, float x, float y) => DrawText(t, At(x, y));
+
+        internal static void DrawText(TextMeshPro t, Matrix4x4 at)
+        {
+            if (string.IsNullOrEmpty(t.text)) return;
+            VizPaint.Draw(t.mesh, at, t.fontSharedMaterial);
+            if (t.transform.childCount == 0) return;
+            foreach (TMP_SubMesh sub in t.GetComponentsInChildren<TMP_SubMesh>(false))
+                if (sub != null && sub.mesh != null && sub.mesh.vertexCount > 0 && sub.sharedMaterial != null) VizPaint.Draw(sub.mesh, at, sub.sharedMaterial);
         }
 
 #if DEBUG
-        /// <summary>Whether a line of the car fits its card: one row under the stars, two rows without them.</summary>
+        /// <summary>Whether a line of the car fits the foot of the panel: two rows at most.</summary>
         internal static bool LineFits(string text, bool stars)
         {
-            if (_line == null) { Core.Log.Warning("[Viz] no overlay yet - open the visualisation before measuring."); return false; }
-            Vector2 room = _line.rectTransform.sizeDelta;
-            return _line.GetPreferredValues(text, room.x, 10f).y <= (stars ? room.y * 0.55f : room.y);
+            if (_say == null) { Core.Log.Warning("[Viz] no overlay yet - open the visualisation before measuring."); return false; }
+            bool wrap = _say.enableWordWrapping;
+            _say.enableWordWrapping = true;
+            float h = _say.GetPreferredValues(text, Wide - Pad * 2f, 1000f).y;
+            _say.enableWordWrapping = wrap;
+            return h <= 44f;
         }
 #endif
 
         /// <summary>Minutes left at three quarters of the speed limit, the road AI's usual pace through town.</summary>
         private static int Minutes(VizInfo info)
         {
-            float kmh = Mathf.Max(info.LimitKmh * 0.75f, 15f);
-            return Mathf.Max(1, Mathf.CeilToInt(info.RouteMetres / (kmh / 3.6f) / 60f));
+            float kmh = MathF.Max(info.LimitKmh * 0.75f, 15f);
+            return Math.Max(1, (int)MathF.Ceiling(info.RouteMetres / (kmh / 3.6f) / 60f));
         }
 
         internal static string Distance(float metres, bool imperial)
@@ -175,116 +231,83 @@ namespace Yesla.Visual
             if (imperial)
             {
                 float feet = metres * 3.28084f;
-                return feet < 1000f ? (Mathf.Round(feet / 10f) * 10f).ToString("F0") + " ft" : (metres / 1609.34f).ToString("F1") + " mi";
+                return feet < 1000f ? (MathF.Round(feet / 10f) * 10f).ToString("F0") + " ft" : (metres / 1609.34f).ToString("F1") + " mi";
             }
-            return metres < 1000f ? (Mathf.Round(metres / 10f) * 10f).ToString("F0") + " m" : (metres / 1000f).ToString("F1") + " km";
+            return metres < 1000f ? (MathF.Round(metres / 10f) * 10f).ToString("F0") + " m" : (metres / 1000f).ToString("F1") + " km";
         }
 
         private static bool Imperial() =>
             Singleton<Settings>.InstanceExists && Singleton<Settings>.Instance.UnitType == Settings.EUnitType.Imperial;
 
-        private static TextMeshPro Text(Transform root, string name, Vector2 topLeft, Vector2 size, float fontSize, TextAlignmentOptions align, Color colour, float z = 0f)
+        // ---- shapes, in panel pixels -------------------------------------------------------------------------------
+
+        private static Mesh Fan(string name, List<P2> rim)
         {
-            var go = new GameObject(name) { layer = VizScene.Layer };
-            go.transform.SetParent(root, false);
-            var t = go.AddComponent<TextMeshPro>();
-            if (_font != null) t.font = _font;
-            t.fontSize = fontSize;
-            t.alignment = align;
-            t.color = colour;
-            t.enableWordWrapping = false;
-            t.overflowMode = TextOverflowModes.Overflow;
-            t.rectTransform.pivot = new Vector2(0f, 1f);
-            t.rectTransform.sizeDelta = size;
-            t.rectTransform.localPosition = new Vector3(topLeft.x, topLeft.y, z);
-            t.text = string.Empty;
-            return t;
+            var s = new Sheet();
+            s.V.Add(P3.Zero);
+            foreach (P2 p in rim) s.V.Add(new P3(p.X, p.Y, 0f));
+            for (int i = 0; i < rim.Count; i++) { s.T.Add(0); s.T.Add(1 + (i + 1) % rim.Count); s.T.Add(1 + i); }
+            return VizPaint.From(name, s);
         }
 
-        private static GameObject Quad(Transform root, string name, Vector2 centre, Vector2 size, Color colour, float z)
+        private static Mesh Rounded(string name, float w, float h, float r)
         {
-            var go = new GameObject(name) { layer = VizScene.Layer };
-            go.transform.SetParent(root, false);
-            go.transform.localPosition = new Vector3(centre.x, centre.y, z);
-            var m = new Mesh { name = "YeslaViz_" + name };
-            float x = size.x * 0.5f, y = size.y * 0.5f;
-            m.vertices = new[] { new Vector3(-x, -y, 0f), new Vector3(x, -y, 0f), new Vector3(-x, y, 0f), new Vector3(x, y, 0f) };
-            m.triangles = new[] { 0, 2, 1, 1, 2, 3 };
-            m.RecalculateBounds();
-            go.AddComponent<MeshFilter>().sharedMesh = m;
-            var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = VizScene.Flat(colour);
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            return go;
-        }
-
-        /// <summary>A turn arrow in a 0.1 box: stem up, bar across, head pointing left (or right when mirrored).</summary>
-        private static Mesh Arrow(bool right)
-        {
-            float s = right ? -1f : 1f;
-            var v = new System.Collections.Generic.List<Vector3>();
-            var t = new System.Collections.Generic.List<int>();
-            Rect(v, t, 0.011f * s, 0.029f * s, -0.045f, 0.019f);   // stem
-            Rect(v, t, -0.02f * s, 0.029f * s, 0.001f, 0.019f);    // bar
-            int i = v.Count;                                        // head
-            v.Add(new Vector3(-0.048f * s, 0.01f, 0f));
-            v.Add(new Vector3(-0.018f * s, 0.036f, 0f));
-            v.Add(new Vector3(-0.018f * s, -0.016f, 0f));
-            t.Add(i); t.Add(i + 1); t.Add(i + 2);
-            return Build(right ? "YeslaViz_ArrowRight" : "YeslaViz_ArrowLeft", v, t);
+            var rim = new List<P2>();
+            for (int c = 0; c < 4; c++)
+            {
+                float cx = (c == 0 || c == 3 ? 1f : -1f) * (w * 0.5f - r), cy = (c < 2 ? 1f : -1f) * (h * 0.5f - r);
+                for (int i = 0; i <= 6; i++) { float a = (c + i / 6f) * MathF.PI * 0.5f; rim.Add(new P2(cx + MathF.Cos(a) * r, cy + MathF.Sin(a) * r)); }
+            }
+            return Fan(name, rim);
         }
 
         private static Mesh Star()
         {
-            var v = new System.Collections.Generic.List<Vector3> { Vector3.zero };
-            var t = new System.Collections.Generic.List<int>();
+            var rim = new List<P2>();
             for (int k = 0; k < 10; k++)
             {
-                float a = Mathf.PI * 0.5f - k * Mathf.PI / 5f, r = (k & 1) == 0 ? 0.034f : 0.0145f;
-                v.Add(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f));
-                t.Add(0); t.Add(k + 1); t.Add(k == 9 ? 1 : k + 2);
+                float a = MathF.PI * 0.5f + k * MathF.PI / 5f, r = (k & 1) == 0 ? 9.5f : 4.1f;
+                rim.Add(new P2(MathF.Cos(a) * r, MathF.Sin(a) * r));
             }
-            return Build("YeslaViz_Star", v, t);
+            return Fan("Star", rim);
         }
 
-        /// <summary>A map pin in a 0.1 box: a round head over a point.</summary>
+        /// <summary>A turn arrow: up, round a corner and out to the left, or mirrored.</summary>
+        private static Mesh Pen(string name, float mirror)
+        {
+            var path = new List<P2> { new P2(21f, 26f), new P2(21f, 15f) };
+            for (int i = 1; i <= 6; i++) { float a = i / 6f * MathF.PI * 0.5f; path.Add(new P2(17f + 4f * MathF.Cos(a), 15f - 4f * MathF.Sin(a))); }
+            path.Add(new P2(6f, 11f));
+            var s = new Sheet();
+            Stroke(s, path, mirror);
+            Stroke(s, new List<P2> { new P2(11f, 5.5f), new P2(5.5f, 11f), new P2(11f, 16.5f) }, mirror);
+            return VizPaint.From(name, s);
+        }
+
+        private static void Stroke(Sheet s, List<P2> path, float mirror)
+        {
+            const float r = 2f;
+            P3 To(P2 p) => new P3((p.X - 15f) * mirror, 15f - p.Y, 0f);
+            for (int i = 0; i < path.Count; i++)
+            {
+                P3 a = To(path[i]);
+                int c = s.V.Count;
+                s.V.Add(a);
+                for (int k = 0; k < 14; k++) { float w = k * MathF.PI * 2f / 14f; s.V.Add(a + new P3(MathF.Cos(w) * r, MathF.Sin(w) * r, 0f)); }
+                for (int k = 0; k < 14; k++) { s.T.Add(c); s.T.Add(c + 1 + (k + 1) % 14); s.T.Add(c + 1 + k); }
+                if (i + 1 == path.Count) break;
+                P3 b = To(path[i + 1]), d = P3.Normalize(b - a), n = new P3(-d.Y, d.X, 0f) * r;
+                s.Four(a - n, a + n, b - n, b + n);
+            }
+        }
+
+        /// <summary>A map pin: a round head over a point.</summary>
         private static Mesh Pin()
         {
-            var v = new System.Collections.Generic.List<Vector3>();
-            var t = new System.Collections.Generic.List<int>();
-            const int seg = 20;
-            const float r = 0.024f, cy = 0.012f;
-            v.Add(new Vector3(0f, cy, 0f));
-            for (int k = 0; k <= seg; k++)
-            {
-                float a = k * Mathf.PI * 2f / seg;
-                v.Add(new Vector3(Mathf.Cos(a) * r, cy + Mathf.Sin(a) * r, 0f));
-                if (k > 0) { t.Add(0); t.Add(k + 1); t.Add(k); }
-            }
-            int i = v.Count;
-            v.Add(new Vector3(-0.02f, cy - 0.013f, 0f));
-            v.Add(new Vector3(0.02f, cy - 0.013f, 0f));
-            v.Add(new Vector3(0f, -0.045f, 0f));
-            t.Add(i); t.Add(i + 1); t.Add(i + 2);
-            return Build("YeslaViz_Pin", v, t);
-        }
-
-        private static void Rect(System.Collections.Generic.List<Vector3> v, System.Collections.Generic.List<int> t, float x0, float x1, float y0, float y1)
-        {
-            int i = v.Count;
-            v.Add(new Vector3(x0, y0, 0f)); v.Add(new Vector3(x1, y0, 0f)); v.Add(new Vector3(x0, y1, 0f)); v.Add(new Vector3(x1, y1, 0f));
-            t.Add(i); t.Add(i + 2); t.Add(i + 1);
-            t.Add(i + 1); t.Add(i + 2); t.Add(i + 3);
-        }
-
-        private static Mesh Build(string name, System.Collections.Generic.List<Vector3> v, System.Collections.Generic.List<int> t)
-        {
-            var m = new Mesh { name = name };
-            m.vertices = v.ToArray();
-            m.triangles = t.ToArray();
-            m.RecalculateBounds();
-            m.hideFlags = HideFlags.DontSave;
-            return m;
+            var rim = new List<P2>();
+            for (int k = 0; k <= 20; k++) { float a = (-35f + 250f * k / 20f) * MathF.PI / 180f; rim.Add(new P2(MathF.Cos(a) * 8f, 4f + MathF.Sin(a) * 8f)); }
+            rim.Add(new P2(0f, -13f));
+            return Fan("Pin", rim);
         }
 
         /// <summary>The game's own Open Sans, bold where it has it; null falls back to TextMeshPro's default.</summary>
@@ -306,10 +329,10 @@ namespace Yesla.Visual
 
         internal static void Reset()
         {
-            _speed = _unit = _limit = _limitTitle = _state = _nextDistance = _nextWhat = _destName = _destDetail = _line = null;
-            _nextCard = _destCard = _lineCard = _stars = null;
+            _speed = _unit = _limit = _limitTitle = _distance = _what = _say = _detail = null;
+            All.Clear();
+            Written.Clear();
             _arrow = null;
-            _left = _right = _pin = null;
         }
     }
 }

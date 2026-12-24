@@ -657,6 +657,16 @@ namespace Yesla.Driving
             Go(Line, _s, v, accel, dt);
         }
 
+        /// <summary>
+        /// What keeps the car from going on right now: somebody or something in its way that it brakes or stands for.
+        /// A car driving ahead does not count, following it is ordinary traffic.
+        /// </summary>
+        internal bool Blocked(out Hazard what)
+        {
+            what = _hazard;
+            return _hasHazard && _hazard.Kind != HazardKind.Traffic && _hazard.Gap < 14f && MathF.Abs(_v) < 5f;
+        }
+
         /// <summary>A summoned car that stands in front of somebody close to where it was called to has arrived.</summary>
         private bool Met(float v)
         {

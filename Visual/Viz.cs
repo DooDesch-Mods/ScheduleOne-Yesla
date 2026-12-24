@@ -54,7 +54,7 @@ namespace Yesla.Visual
                 bool hidden = UiBlocks();
                 bool firstPerson = Chassis.Api.ChassisApi.FirstPersonActive;
                 VizMode screen = hidden ? VizMode.Off : Mode == VizMode.Hud && firstPerson ? VizMode.Off : Mode;
-                if (firstPerson || screen != VizMode.Off) VizScene.Tick(_car);
+                if (firstPerson || screen != VizMode.Off) VizScene.Tick(_car, VizHud.Pixels(screen));
                 VizHud.Show(screen);
                 CenterScreen.Show(_car);
                 Cabin.Show(_car);

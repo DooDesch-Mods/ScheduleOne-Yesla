@@ -17,6 +17,9 @@ namespace Yesla.Visual
         private static RawImage _image, _backdrop;
         private static VizMode _shown = VizMode.Off;
 
+        /// <summary>How many pixels high the picture is shown in a view; the car's own screen takes what the panel gets.</summary>
+        internal static int Pixels(VizMode mode) => Mathf.RoundToInt(Screen.height * (mode == VizMode.Full ? FullHeight : PanelHeight));
+
         internal static void Show(VizMode mode)
         {
             if (mode != VizMode.Off && !Build()) return;
@@ -26,20 +29,20 @@ namespace Yesla.Visual
             if (!on) { _shown = VizMode.Off; return; }
 
             _image.texture = VizScene.Texture;
-            float aspect = (float)VizScene.Width / VizScene.Height;
+            const float aspect = VizScene.Aspect;
             RectTransform rt = _image.rectTransform;
             if (mode == VizMode.Full)
             {
-                float hgt = Screen.height * FullHeight;
+                float hgt = Pixels(mode);
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.anchoredPosition = Vector2.zero;
-                rt.sizeDelta = new Vector2(hgt * aspect, hgt);
+                rt.sizeDelta = new Vector2(Mathf.Round(hgt * aspect), hgt);
             }
             else
             {
-                float hgt = Screen.height * PanelHeight;
+                float hgt = Pixels(mode);
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f);
-                rt.sizeDelta = new Vector2(hgt * aspect, hgt);
+                rt.sizeDelta = new Vector2(Mathf.Round(hgt * aspect), hgt);
                 rt.anchoredPosition = new Vector2(-Margin, Above(Screen.width - Margin - hgt * aspect));
             }
             _backdrop.gameObject.SetActive(mode == VizMode.Full);
@@ -66,7 +69,7 @@ namespace Yesla.Visual
             }
             if (Singleton<VehicleCanvas>.InstanceExists && Singleton<VehicleCanvas>.Instance.SpeedText != null)
                 Raise(Singleton<VehicleCanvas>.Instance.SpeedText.rectTransform, left, ref top);
-            float above = Mathf.Max(Margin, top + Gap);
+            float above = Mathf.Round(Mathf.Max(Margin, top + Gap));
             if (Mathf.Abs(above - _above) > 1f) Core.Log.Msg("[Viz] panel sits " + above.ToString("F0") + " px above the bottom edge.");
             _above = above;
             return above;
