@@ -179,6 +179,8 @@ class Drive:
         print("\n== car", flush=True)
         self.say("place " + ELSEWHERE, 1500)
         self.say("put shitbox at -18 0.8 54.5 0", 1500)
+        # From the driver's seat the game holds the camera behind the car, whatever the camera tool asks for.
+        self.say("exit", 1500)
         views = {"front": (-15.2, 1.5, 67.2), "side": (-13.2, 1.5, 62.5), "rear": (-15.4, 1.9, 56.8), "top": (-15.6, 4.6, 59.5),
                  "middle": (-11, 2.4, 76), "far": (-9, 3, 88)}
         for hour in ("1200", "2300"):
@@ -186,6 +188,7 @@ class Drive:
             time.sleep(2)
             for name, eye in views.items():
                 self.cam(["cam", "shot", "--eye"] + [str(v) for v in eye] + ["--target", "-18", "0.7", "62", "--sight", "off", "--hud", "hide", "--settle", "12"], "car-%s-%s" % (hour, name))
+        self.say("enter", 2500)
         self.say("put off", 200)
 
     def clip(self, dest):
@@ -479,6 +482,8 @@ def main():
     d = Drive(a.slot, a.label)
     d.g.world("set_time", {"time": 1200}, timeout_ms=8000)
     d.say("props")
+    # The slot keeps the profile somebody chose last; every leg but madmax is judged by the rules of Standard.
+    d.say("profile standard")
     if d.seat():
         d.calm()
         start = d.mark()
