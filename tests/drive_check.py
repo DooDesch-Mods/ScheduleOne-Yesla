@@ -18,6 +18,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 
@@ -35,9 +36,9 @@ MEDICAL = (120.0, 0.0, 57.0)
 EAST = "50 0.8 9.5 90"
 NORTH = "33 0.8 15 0"
 ELSEWHERE = "-18 0.8 62 0"
-# Beside a street lamp and a tree, across the lane: x y z yaw.
-TIGHT = "39.32 0.89 3.29 201.3"
-LEGS = ["turns", "long", "parked", "person", "stays", "tight", "police", "madmax", "summon", "takeover", "texts", "ui", "juice"]
+# Off the road between three trees, a hand's breadth beside one trunk, facing away from the lane: x y z yaw.
+TIGHT = "40.74 0.9 4.45 201.3"
+LEGS = ["turns", "long", "parked", "wreck", "person", "stays", "tight", "police", "madmax", "summon", "takeover", "texts", "ui", "juice", "car"]
 # Seams of the bridge and the road touch the underbody; they are counted apart from real collisions.
 GROUND = re.compile(r"Road|Terrain|bridge|SideWalk", re.I)
 
@@ -172,6 +173,30 @@ class Drive:
         self.check("viz: at least 28 pictures a second in a game held to 30", rate >= 28, "%d a second" % rate)
         said = self.tail(mark)
         self.check("viz: logs no failure", not re.search(r"\[Viz\].*(failed|could not|missing)", said), "")
+
+    def closeups(self):
+        """The car beside a vanilla one, close and from the middle distance, by day and by night."""
+        print("\n== car", flush=True)
+        self.say("place " + ELSEWHERE, 1500)
+        self.say("put shitbox 9 0 0", 800)
+        views = {"front": (-15.2, 1.5, 67.2), "side": (-13.2, 1.5, 62.5), "rear": (-15.4, 1.9, 56.8), "top": (-15.6, 4.6, 59.5),
+                 "middle": (-11, 2.4, 76), "far": (-9, 3, 88)}
+        for hour in ("1200", "2300"):
+            self.cam(["time", hour])
+            time.sleep(2)
+            for name, eye in views.items():
+                self.cam(["cam", "shot", "--eye"] + [str(v) for v in eye] + ["--target", "-18", "0.7", "62", "--sight", "off", "--hud", "hide", "--settle", "12"], "car-%s-%s" % (hour, name))
+        self.say("put off", 200)
+
+    def cam(self, args, name=None):
+        """One call of the workspace's camera tools; with a name the picture is kept under it."""
+        done = subprocess.run([sys.executable, sys.modules["s1"].__file__, "--slot", os.environ.get("S1_SLOT", "")] + args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        found = re.search(r'"path": "([^"]+\.png)"', done.stdout)
+        if done.returncode or (name and not found):
+            self.check("car: takes the picture %s" % (name or " ".join(args)), False, (done.stderr or done.stdout)[-200:])
+        elif name:
+            shutil.copyfile(found.group(1).replace("\\\\", "\\"), os.path.join(OUT, "%s-%s.png" % (self.label, name)))
+            self.check("car: takes the picture " + name, True, "")
 
     def shot(self, name):
         # A lean game loads its full textures for the picture, which can hold it up for many seconds.
@@ -449,6 +474,10 @@ def main():
         if "parked" in legs:
             d.drive("parked", EAST, medical, 180, after=lambda r: r.on_route("put shitbox 35", "facing"), shots=(4, 8))
             d.say("put off")
+        if "wreck" in legs:
+            # A car across the road leaves no lane free; the way past leads over the pavement.
+            d.drive("wreck", EAST, medical, 200, after=lambda r: r.on_route("put shitbox 25 -1 90", "facing"), shots=(20,))
+            d.say("put off")
         if "person" in legs:
             def person(r):
                 r.on_route("person 30", "stands at")
@@ -490,6 +519,8 @@ def main():
             d.ui()
         if "juice" in legs:
             d.juice()
+        if "car" in legs:
+            d.closeups()
         d.viz(start)
     shutil.copyfile(d.g.log_path(), os.path.join(OUT, a.label + ".log"))
     with open(os.path.join(OUT, a.label + ".json"), "w", encoding="utf-8") as handle:
