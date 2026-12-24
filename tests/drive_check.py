@@ -241,8 +241,13 @@ class Drive:
             return handle.read().decode("utf-8", "replace")
 
     def police(self, rig):
-        """An officer wants to search the car while it drives."""
-        time.sleep(5)
+        """An officer wants to search the car while it drives at full speed."""
+        begun = time.time()
+        while time.time() - begun < 60:
+            m = re.search(r"driver=\[Road cruising, (\d+) of", json.dumps(self.g.run("yesla state", settle_ms=150, max_wait_ms=5000)))
+            if m and int(m.group(1)) >= 15:
+                break
+            time.sleep(0.5)
         said = str(self.g.run("chassis stop start", settle_ms=500, max_wait_ms=6000))
         print("  " + said[:600], flush=True)
         time.sleep(5)
@@ -424,7 +429,7 @@ def main():
                 d.drive("tight%d" % (i + 1), TIGHT, medical, 150, shots=(3,) if i == 0 else ())
         if "police" in legs:
             mark = d.mark()
-            d.drive("police", EAST, "go prop bungalow", 60, after=d.police)
+            d.drive("police", EAST, "go prop bungalow", 240, after=d.police)
             said = d.tail(mark)
             d.check("police: stops for the officer", "wants to search the car" in said, "")
             rows = [r for r in load(os.path.join(OUT, d.label + "-police.csv")) if not r["hit"]]
