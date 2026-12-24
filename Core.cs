@@ -128,6 +128,7 @@ namespace Yesla
 #if DEBUG
             Debugging.AccelTest.LateTick();
             Debugging.FrameBurst.LateTick();
+            Debugging.DriveTrace.LateTick();
             Debugging.JitterProbe.Own.Stop();
             Debugging.JitterProbe.LateTick();
 #endif

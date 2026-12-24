@@ -95,8 +95,8 @@ namespace Yesla.Driving
             float fromRoad = car.Agent.GetDistanceFromVehicleGraph();
             if (fromRoad > MaxDistanceFromRoad)
             {
-                why = "too far from the road (" + fromRoad.ToString("F0") + " m)";
-                Core.Log.Msg("[Autopilot] engage refused: " + why);
+                why = "too far from the road";
+                Core.Log.Msg("[Autopilot] engage refused: " + why + " (" + fromRoad.ToString("F0") + " m)");
                 return false;
             }
 

@@ -1115,6 +1115,28 @@ namespace Yesla.Driving
             return best;
         }
 
+#if DEBUG
+        /// <summary>What the drive trace records of a followed car; empty when it is not followed.</summary>
+        internal struct TraceState { internal float Cte, Offset, PlanKmh; internal string Manoeuvre, Why; }
+
+        /// <summary>The distance from the path is measured here in every manoeuvre, unlike <see cref="Follow.Cte"/>.</summary>
+        internal static TraceState TraceOf(LandVehicle car)
+        {
+            var s = new TraceState { Manoeuvre = string.Empty, Why = string.Empty };
+            if (car == null || !Cars.TryGetValue(car.Pointer, out Follow f)) return s;
+            s.PlanKmh = f.PlanKmh; s.Offset = f.Offset; s.Why = f.PlanWhy;
+            s.Manoeuvre = f.Avoid > 0f && f.Manoeuvre == Manoeuvre.Follow ? "Avoid" : f.Manoeuvre.ToString();
+            var pts = f.Path?.vectorPath;
+            if (pts == null || pts.Count < 2) return s;
+            Vector3 pos = car.transform.position;
+            int seg = Closest(pts, pos, f.Progress - SearchBack, f.Progress + SearchAhead, out float lerp);
+            Vector3 ab = pts[seg + 1] - pts[seg]; ab.y = 0f;
+            Vector3 off = pos - Vector3.Lerp(pts[seg], pts[seg + 1], lerp); off.y = 0f;
+            s.Cte = -Mathf.Sign(Vector3.Cross(ab, off).y) * off.magnitude;
+            return s;
+        }
+#endif
+
         /// <summary>Forgets every car; the world is going away.</summary>
         internal static void Reset() => Cars.Clear();
     }
