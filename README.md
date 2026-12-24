@@ -100,11 +100,13 @@ code. Sell or leave the car before you remove the mod.
 | | |
 |---|---|
 | ![Assisted Driving](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/assisted-driving.jpg) | ![Phone app](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/phone-app.jpg) |
-| Assisted Driving at a zebra crossing | The phone app with a route |
+| Assisted Driving turns at an intersection | The phone app with a route |
 | ![Autopark](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/autopark.jpg) | ![Visualisation](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/visualisation.jpg) |
-| Autopark, backed in | The visualisation at a red light |
-| ![First person](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/first-person.jpg) | ![Frunk and trunk](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/frunk-and-trunk.jpg) |
-| First person with the centre screen | Frunk and trunk open |
+| Parked, and it gives itself five stars | The driving view in full screen |
+| ![First person](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/first-person.jpg) | ![Obstacle](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/obstacle.jpg) |
+| First person with the centre screen | The car ahead is in the way, so the display marks it orange |
+| ![Summon](https://raw.githubusercontent.com/DooDesch-Mods/ScheduleOne-Yesla/main/docs/img/summon.jpg) | |
+| Summon: the empty car arrives with its lights on | |
 
 ## Requirements
 
