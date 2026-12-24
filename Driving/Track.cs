@@ -11,7 +11,7 @@ namespace Yesla.Driving
     internal class Track
     {
         /// <summary>Metres the car may cover while the wheels swing from one bend into the next, and the speed that is always allowed.</summary>
-        private const float SwingMetres = 0.7f, SlowestSwing = 1.1f;
+        private const float SwingMetres = 0.5f, SlowestSwing = 0.75f;
 
         /// <summary>+1 forwards, -1 backwards.</summary>
         internal int Dir = 1;

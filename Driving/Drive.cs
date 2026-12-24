@@ -982,7 +982,8 @@ namespace Yesla.Driving
 
         private void Go(Track t, float s, float v, float accel, float dt)
         {
-            float bend = t.Value(t.K, s + MathF.Max(0.2f, v * 0.14f));
+            // On a planned way the bends change over at once, so the wheels start to turn half a swing earlier.
+            float bend = t.Value(t.K, s + MathF.Max(0.2f, v * (_phase == Phase.Move ? 0.24f : 0.14f)));
             if (MathF.Abs(v) < 0.12f)
             {
                 // Standing: stay put for anything closer than a small step, and put the wheels right before rolling.
