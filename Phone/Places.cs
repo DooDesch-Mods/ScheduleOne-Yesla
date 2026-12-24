@@ -1,3 +1,4 @@
+using DooDesch.Localization;
 using Il2CppScheduleOne.Economy;
 using Il2CppScheduleOne.Map;
 using Il2CppScheduleOne.NPCs;
@@ -81,6 +82,29 @@ namespace Yesla.Phone
 
             _last = list;
             return list;
+        }
+
+        /// <summary>A place this close gives the point its name; up to <see cref="Near"/> metres it reads "Near ...".</summary>
+        private const float At = 14f, Near = 60f;
+
+        /// <summary>What the player calls a point on the map: the building or marker there or close by.</summary>
+        internal static string NameAt(Vector3 world)
+        {
+            string name = null;
+            float best = Near;
+            void Offer(string label, Vector3 at)
+            {
+                float d = new Vector2(at.x - world.x, at.z - world.z).magnitude;
+                if (d >= best || string.IsNullOrWhiteSpace(label)) return;
+                best = d;
+                name = label.Trim();
+            }
+            foreach (NPCEnterableBuilding b in UnityEngine.Object.FindObjectsOfType<NPCEnterableBuilding>())
+                if (b != null) Offer(b.BuildingName, b.transform.position);
+            foreach (Place p in Collect())
+                if (p.Kind == "property" || p.Kind == "business") Offer(p.Label, p.World);
+            if (name == null) { Core.Log.Msg("[App] nothing with a name within " + Near + " m of " + world.ToString("F0") + "."); return L10n.T("Dropped pin"); }
+            return best < At ? name : L10n.T("Near {0}").Replace("{0}", name);
         }
 
         internal static Place Find(string id)

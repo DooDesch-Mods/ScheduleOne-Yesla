@@ -1,16 +1,17 @@
+using Il2CppScheduleOne.UI;
 using UnityEngine.UI;
 
 namespace Yesla.Visual
 {
     /// <summary>
-    /// Puts the visualisation on screen: a panel at the bottom right, or full screen over a dimmed game. It is one
+    /// Puts the visualisation on screen: a panel at the right above the hotbar, or full screen over a dimmed game. It is one
     /// overlay canvas with the render texture in a RawImage; the texture is drawn elsewhere, this only places it.
     /// </summary>
     internal static class VizHud
     {
-        private const float PanelHeight = 0.3f;     // of the screen height
+        private const float PanelHeight = 0.34f;    // of the screen height
         private const float FullHeight = 0.86f;
-        private const float Margin = 24f;
+        private const float Margin = 24f, Gap = 14f;
 
         private static GameObject _canvas;
         private static RawImage _image, _backdrop;
@@ -38,12 +39,46 @@ namespace Yesla.Visual
             {
                 float hgt = Screen.height * PanelHeight;
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f);
-                rt.anchoredPosition = new Vector2(-Margin, Margin);
                 rt.sizeDelta = new Vector2(hgt * aspect, hgt);
+                rt.anchoredPosition = new Vector2(-Margin, Above(Screen.width - Margin - hgt * aspect));
             }
             _backdrop.gameObject.SetActive(mode == VizMode.Full);
             if (_shown != mode) Core.Log.Msg("[Viz] on screen: " + mode + ", " + rt.sizeDelta.x.ToString("F0") + "x" + rt.sizeDelta.y.ToString("F0") + " px.");
             _shown = mode;
+        }
+
+        private static float _above;
+        private static float _aboveUntil;
+
+        /// <summary>The lowest place, in pixels, where the panel covers neither the hotbar, the money nor the game's speed.</summary>
+        private static float Above(float left)
+        {
+            if (Time.unscaledTime < _aboveUntil) return _above;
+            _aboveUntil = Time.unscaledTime + 1f;
+            float top = 0f;
+            if (Singleton<HUD>.InstanceExists)
+            {
+                HUD hud = Singleton<HUD>.Instance;
+                Raise(hud.SlotContainer, left, ref top);
+                Raise(hud.cashSlotContainer, left, ref top);
+                Raise(hud.onlineBalanceContainer, left, ref top);
+                Raise(hud.discardSlot != null ? hud.discardSlot.GetComponent<RectTransform>() : null, left, ref top);
+            }
+            if (Singleton<VehicleCanvas>.InstanceExists && Singleton<VehicleCanvas>.Instance.SpeedText != null)
+                Raise(Singleton<VehicleCanvas>.Instance.SpeedText.rectTransform, left, ref top);
+            float above = Mathf.Max(Margin, top + Gap);
+            if (Mathf.Abs(above - _above) > 1f) Core.Log.Msg("[Viz] panel sits " + above.ToString("F0") + " px above the bottom edge.");
+            _above = above;
+            return above;
+        }
+
+        private static void Raise(RectTransform part, float left, ref float top)
+        {
+            if (part == null || !part.gameObject.activeInHierarchy) return;
+            var corners = new Il2CppStructArray<Vector3>(4);
+            part.GetWorldCorners(corners);
+            float right = corners[2].x, high = corners[2].y;
+            if (right > left && high < Screen.height * 0.4f) top = Mathf.Max(top, high);
         }
 
         private static bool Build()

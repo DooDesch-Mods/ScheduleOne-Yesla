@@ -230,7 +230,7 @@ namespace Yesla.Phone
                     .Prop("plate", rec != null ? rec.PlateText : "")
                     .Prop("plateOwn", rec != null ? rec.Plate : "")
                     .Prop("plateDefault", rec != null ? rec.DefaultPlate : "")
-                    .Prop("top", car.TopSpeed)
+                    .Prop("top", car.TopSpeed * Visual.VizOverlay.ShownSpeed)
                     .Close();
                 var summon = Summon.StatusOf(car);
                 j.Key("summon").Open().Prop("state", summon.state.ToString()).Prop("reason", summon.reason).Close();
@@ -345,8 +345,9 @@ namespace Yesla.Phone
                 Core.Log.Warning("[App] send.point: the map is not ready.");
                 return "error:" + L10n.T("The map is not ready.");
             }
-            Autopilot.SetDestination(world, L10n.T("Dropped pin"));
-            Core.Log.Msg("[App] destination sent: dropped pin at " + world.ToString("F0") + " (map " + x.ToString("F3") + ", " + y.ToString("F3") + ").");
+            string name = Places.NameAt(world);
+            Autopilot.SetDestination(world, name);
+            Core.Log.Msg("[App] destination sent: " + name + " at " + world.ToString("F0") + " (map " + x.ToString("F3") + ", " + y.ToString("F3") + ").");
             return "ok";
         }
 
@@ -378,8 +379,11 @@ namespace Yesla.Phone
         private static string Engage()
         {
             if (Autopilot.Active) { Autopilot.Disengage("stopped from the phone"); return "ok"; }
-            return Autopilot.Engage(out string why) ? "ok" : Answer(char.ToUpperInvariant(why[0]) + why.Substring(1) + ".");
+            return Autopilot.Engage(out string why) ? "ok" : Answer(Sentence(why));
         }
+
+        /// <summary>A reason as Assisted Driving gives it, as the sentence the player reads.</summary>
+        internal static string Sentence(string why) => char.ToUpperInvariant(why[0]) + why.Substring(1) + ".";
 
         /// <summary>A refusal reason, in English, becomes the page's translated "error:" answer, null becomes "ok".</summary>
         private static string Answer(string refused)

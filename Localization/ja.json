@@ -57,5 +57,6 @@
   "No destination.": "目的地がありません。",
   "This car has no road AI.": "この車は自動運転できません。",
   "Too far from the road.": "道路から離れすぎています。",
-  "Now": "まもなく"
+  "Now": "まもなく",
+  "Near {0}": "{0}の近く"
 }

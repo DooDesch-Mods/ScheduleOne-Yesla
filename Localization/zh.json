@@ -57,5 +57,6 @@
   "No destination.": "没有目的地。",
   "This car has no road AI.": "这辆车无法自动驾驶。",
   "Too far from the road.": "离道路太远。",
-  "Now": "现在"
+  "Now": "现在",
+  "Near {0}": "{0}附近"
 }

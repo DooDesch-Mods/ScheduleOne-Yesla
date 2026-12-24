@@ -57,5 +57,6 @@
   "No destination.": "Nessuna destinazione.",
   "This car has no road AI.": "Quest'auto non può guidare da sola.",
   "Too far from the road.": "Troppo lontano dalla strada.",
-  "Now": "Ora"
+  "Now": "Ora",
+  "Near {0}": "Vicino a {0}"
 }

@@ -24,8 +24,8 @@ namespace Yesla.Visual
         /// <summary>Below this many metres the next step reads "now" instead of a distance.</summary>
         private const float Now = 10f;
 
-        private static readonly Color Blue = new Color(0.173f, 0.529f, 0.98f);   // #2C87FA, Tesla's dark-mode accent
-        private static readonly Color Grey = new Color(0.62f, 0.64f, 0.68f);
+        private static readonly Color Blue = new Color(0.45f, 0.72f, 1f);
+        private static readonly Color Grey = new Color(0.84f, 0.86f, 0.89f);
         private static readonly Color Card = new Color(0.098f, 0.106f, 0.118f);
 
         private static TextMeshPro _speed, _unit, _limit, _limitTitle, _state, _nextDistance, _nextWhat, _destName, _destDetail;
@@ -43,9 +43,11 @@ namespace Yesla.Visual
             root.localPosition = new Vector3(0f, 0f, Depth);
             root.localScale = Vector3.one * (h / H);
 
+            // One dark band behind everything at the top: buildings and cars drawn there would eat the small text.
+            Quad(root, "TopBand", new Vector2(0f, H - 0.135f), new Vector2(W * 2f + 0.02f, 0.27f), Card, 0.02f);
             _speed = Text(root, "Speed", new Vector2(-W + 0.04f, H - 0.03f), new Vector2(0.3f, 0.14f), 1.25f, TextAlignmentOptions.TopLeft, Color.white);
-            _unit = Text(root, "Unit", new Vector2(-W + 0.045f, H - 0.17f), new Vector2(0.3f, 0.05f), 0.3f, TextAlignmentOptions.TopLeft, Grey);
-            _state = Text(root, "State", new Vector2(-W + 0.045f, H - 0.225f), new Vector2(0.4f, 0.05f), 0.3f, TextAlignmentOptions.TopLeft, Blue);
+            _unit = Text(root, "Unit", new Vector2(-W + 0.045f, H - 0.155f), new Vector2(0.3f, 0.05f), 0.36f, TextAlignmentOptions.TopLeft, Grey);
+            _state = Text(root, "State", new Vector2(-W + 0.045f, H - 0.208f), new Vector2(0.4f, 0.05f), 0.42f, TextAlignmentOptions.TopLeft, Blue);
 
             // US speed limit sign: white, black border, "SPEED LIMIT" over the number.
             Quad(root, "LimitBorder", new Vector2(-W + 0.31f, H - 0.115f), new Vector2(0.118f, 0.158f), Color.black, 0.012f);
@@ -56,7 +58,7 @@ namespace Yesla.Visual
 
             // Next-turn card: arrow, distance in bold, what happens there in grey.
             const float cardLeft = -W + 0.42f, cardTop = H - 0.035f;
-            var cardSize = new Vector2(0.5f, 0.16f);
+            var cardSize = new Vector2(0.74f, 0.16f);
             _nextCard = Quad(root, "NextCard", new Vector2(cardLeft + cardSize.x * 0.5f, cardTop - cardSize.y * 0.5f), cardSize, Card, 0.01f);
             Transform card = _nextCard.transform;
             _left = Arrow(false);
@@ -69,16 +71,18 @@ namespace Yesla.Visual
             var ar = arrowGo.AddComponent<MeshRenderer>();
             ar.sharedMaterial = VizScene.Flat(Color.white);
             ar.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _nextDistance = Text(card, "NextDistance", new Vector2(-cardSize.x * 0.5f + 0.15f, 0.07f), new Vector2(0.34f, 0.08f), 0.56f, TextAlignmentOptions.TopLeft, Color.white, -0.01f);
-            _nextWhat = Text(card, "NextWhat", new Vector2(-cardSize.x * 0.5f + 0.152f, -0.005f), new Vector2(0.34f, 0.06f), 0.28f, TextAlignmentOptions.TopLeft, Grey, -0.01f);
+            _nextDistance = Text(card, "NextDistance", new Vector2(-cardSize.x * 0.5f + 0.15f, 0.07f), new Vector2(0.34f, 0.08f), 0.62f, TextAlignmentOptions.TopLeft, Color.white, -0.01f);
+            _nextWhat = Text(card, "NextWhat", new Vector2(-cardSize.x * 0.5f + 0.152f, 0f), new Vector2(0.58f, 0.06f), 0.4f, TextAlignmentOptions.TopLeft, Grey, -0.01f);
 
             // Destination card, bottom right.
-            var destSize = new Vector2(0.44f, 0.13f);
+            var destSize = new Vector2(0.62f, 0.15f);
             _destCard = Quad(root, "DestCard", new Vector2(W - 0.03f - destSize.x * 0.5f, -H + 0.03f + destSize.y * 0.5f), destSize, Card, 0.01f);
             Transform dest = _destCard.transform;
-            _destName = Text(dest, "DestName", new Vector2(-destSize.x * 0.5f + 0.03f, 0.052f), new Vector2(destSize.x - 0.06f, 0.06f), 0.36f, TextAlignmentOptions.TopLeft, Color.white, -0.01f);
-            _destDetail = Text(dest, "DestDetail", new Vector2(-destSize.x * 0.5f + 0.03f, -0.005f), new Vector2(destSize.x - 0.06f, 0.05f), 0.27f, TextAlignmentOptions.TopLeft, Grey, -0.01f);
+            _destName = Text(dest, "DestName", new Vector2(-destSize.x * 0.5f + 0.03f, 0.06f), new Vector2(destSize.x - 0.06f, 0.06f), 0.44f, TextAlignmentOptions.TopLeft, Color.white, -0.01f);
+            _destDetail = Text(dest, "DestDetail", new Vector2(-destSize.x * 0.5f + 0.03f, -0.006f), new Vector2(destSize.x - 0.06f, 0.05f), 0.38f, TextAlignmentOptions.TopLeft, Grey, -0.01f);
 
+            // A long name ends in dots instead of running out of its card.
+            _destName.overflowMode = _nextWhat.overflowMode = TextOverflowModes.Ellipsis;
             Core.Log.Msg("[Viz] overlay text " + (_font != null ? "in " + _font.name : "in TextMeshPro's default font") + ".");
         }
 

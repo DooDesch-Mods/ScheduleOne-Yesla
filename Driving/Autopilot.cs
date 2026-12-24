@@ -1,4 +1,5 @@
 using System;
+using DooDesch.Localization;
 using Il2CppScheduleOne;
 using Il2CppScheduleOne.Vehicles;
 using Yesla.Config;
@@ -45,7 +46,7 @@ namespace Yesla.Driving
         internal static void SetDestination(Vector3 position, string label)
         {
             Destination = position;
-            DestinationLabel = string.IsNullOrEmpty(label) ? position.ToString("F0") : label;
+            DestinationLabel = string.IsNullOrEmpty(label) ? Phone.Places.NameAt(position) : label;
             if (Active && _car != null)
             {
                 Core.Log.Msg("[Autopilot] new destination while driving, rerouting to " + DestinationLabel);
@@ -114,10 +115,13 @@ namespace Yesla.Driving
                 case DriveEnd.Parked: SetState(DriveState.Arrived, "parked at a parking spot at " + DestinationLabel, was); break;
                 case DriveEnd.AtKerb: SetState(DriveState.Arrived, "parked at the kerb at " + DestinationLabel, was); break;
                 case DriveEnd.Arrived: SetState(DriveState.Arrived, "arrived at " + DestinationLabel, was); break;
-                case DriveEnd.NoRoute: SetState(DriveState.Aborted, "no route to " + DestinationLabel, was); break;
-                default: SetState(DriveState.Aborted, why, was); break;
+                case DriveEnd.NoRoute: SetState(DriveState.Aborted, "no route to " + DestinationLabel, was); Tell("No route there."); break;
+                default: SetState(DriveState.Aborted, why, was); Tell("Your car got stuck."); break;
             }
         }
+
+        /// <param name="text">English; shown in the player's language.</param>
+        private static void Tell(string text) => Phone.YeslaApp.Notify(L10n.T("Assisted Driving"), L10n.T(text), 4f);
 
         internal static void Disengage(string reason)
         {
@@ -148,7 +152,10 @@ namespace Yesla.Driving
             if (GameInput.IsTyping || PhoneOpen()) return;
             if (!Input.GetKeyDown(Preferences.EngageKey)) return;
             if (Active) { Disengage("engage key pressed"); return; }
-            if (!Engage(out string why)) Core.Log.Msg("[Autopilot] cannot engage: " + why);
+            if (Engage(out string why)) return;
+            Core.Log.Msg("[Autopilot] cannot engage: " + why);
+            // Nobody at the wheel of another car asked for Assisted Driving; the key may belong to something else there.
+            if (why != "not in a car" && why != "not a Yesla") Tell(Phone.YeslaApp.Sentence(why));
         }
 
         /// <summary>
