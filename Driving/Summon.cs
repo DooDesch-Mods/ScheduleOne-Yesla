@@ -56,6 +56,8 @@ namespace Yesla.Driving
             internal string Label = string.Empty;
             /// <summary>Logged once: the car was kinematic and is kept physical for the errand.</summary>
             internal bool WokeUp;
+            /// <summary>The headlights were switched on for the way and go off at its end.</summary>
+            internal bool Lit;
             /// <summary>When the summoning player's position is next compared with <see cref="Target"/>.</summary>
             internal float NextFollow;
         }
@@ -172,6 +174,7 @@ namespace Yesla.Driving
                 snapToRoad = false;
             }
             Report(carId, goTo ? SummonState.Going : SummonState.Coming, goTo ? job.Label : string.Empty);
+            Lamps(job, true);
             Core.Log.Msg("[Summon] " + car.VehicleName + " #" + carId + " drives to " + (goTo ? job.Label : requester) + " at " + playerAt.ToString("F0") + ", " + distance.ToString("F0") + " m away.");
 
             if (!snapToRoad) { Go(job, playerAt); return; }
@@ -260,7 +263,11 @@ namespace Yesla.Driving
                 case DriveEnd.Checkpoint: Finish(job, SummonState.Failed, "A police checkpoint blocks the way.", why); break;
                 default:
                     if (job.GoTo || job.Parking) Finish(job, SummonState.Off, string.Empty, why);
-                    else Finish(job, SummonState.Arrived, "Your car is here.", why);
+                    else
+                    {
+                        Chassis.Api.ChassisApi.Honk(job.Car, flash: true);
+                        Finish(job, SummonState.Arrived, "Your car is here.", why);
+                    }
                     break;
             }
         }
@@ -344,6 +351,17 @@ namespace Yesla.Driving
             }
         }
 
+        /// <summary>Headlights for the way; a car whose lights were on before keeps them.</summary>
+        private static void Lamps(Job job, bool on)
+        {
+            VehicleLights lights = job.Car.GetComponent<VehicleLights>();
+            if (lights == null) { Core.Log.Warning("[Summon] #" + job.CarId + " has no headlights to switch."); return; }
+            if (on ? lights.HeadlightsOn : !job.Lit) return;
+            job.Lit = on;
+            lights.HeadlightsOn = on;
+            Core.Log.Msg("[Summon] #" + job.CarId + " headlights " + (on ? "on" : "off") + ".");
+        }
+
         private static void Finish(Job job, SummonState state, string message, string why)
         {
             Stop(job, message, why);
@@ -355,7 +373,9 @@ namespace Yesla.Driving
             if (Jobs.TryGetValue(job.CarId, out Job current) && current == job) Jobs.Remove(job.CarId);
             LandVehicle car = job.Car;
             Core.Log.Msg("[Summon] #" + job.CarId + " stops: " + why + ".");
-            if (car != null) Driver.Stop(car, why);
+            if (car == null) return;
+            Driver.Stop(car, why);
+            Lamps(job, false);
         }
 
         /// <param name="message">English; each peer translates it into its own language in <see cref="ApplyState"/>.</param>

@@ -10,7 +10,7 @@ using UnityEngine.Audio;
 namespace Yesla.Vehicle
 {
     /// <summary>
-    /// The recorded sounds the mod ships: horn, lock chirp, the Assisted Driving chimes and the pedestrian warning.
+    /// The recorded sounds the mod ships: horn, lock chirp and the pedestrian warning.
     /// Each is a CC0 recording from freesound.org, cut and stored as 16-bit mono PCM at 44.1 kHz under
     /// <c>Assets/sounds</c>, and turned into an <see cref="AudioClip"/> the first time it is played.
     ///
@@ -53,6 +53,8 @@ namespace Yesla.Vehicle
             if (Missing.Contains(name)) return null;
             try
             {
+                float[] data = Tones.Make(name);
+                if (data != null) return Keep(name, data);
                 byte[] bytes;
                 using (Stream s = typeof(Clips).Assembly.GetManifestResourceStream(Prefix + name + ".pcm"))
                 {
@@ -66,16 +68,9 @@ namespace Yesla.Vehicle
                         read += n;
                     }
                 }
-                int count = bytes.Length / 2;
-                var data = new float[count];
-                for (int i = 0; i < count; i++) data[i] = (short)(bytes[2 * i] | (bytes[2 * i + 1] << 8)) / 32768f;
-                clip = AudioClip.Create("Yesla_" + name, count, 1, Rate, false);
-                clip.SetData(data, 0);
-                // Cars outlive scenes; so must the clips they play.
-                clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                Loaded[name] = clip;
-                Core.Log.Msg("[Sound] loaded '" + name + "', " + ((float)count / Rate).ToString("F2") + " s.");
-                return clip;
+                data = new float[bytes.Length / 2];
+                for (int i = 0; i < data.Length; i++) data[i] = (short)(bytes[2 * i] | (bytes[2 * i + 1] << 8)) / 32768f;
+                return Keep(name, data);
             }
             catch (Exception e)
             {
@@ -83,6 +78,17 @@ namespace Yesla.Vehicle
                 Core.Log.Error("[Sound] could not read '" + name + "': " + e);
                 return null;
             }
+        }
+
+        private static AudioClip Keep(string name, float[] data)
+        {
+            AudioClip clip = AudioClip.Create("Yesla_" + name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            // Cars outlive scenes; so must the clips they play.
+            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            Loaded[name] = clip;
+            Core.Log.Msg("[Sound] loaded '" + name + "', " + ((float)data.Length / Rate).ToString("F2") + " s.");
+            return clip;
         }
 
         /// <summary>A child audio source on the car, made once per name.</summary>

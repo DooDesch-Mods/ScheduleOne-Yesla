@@ -74,6 +74,7 @@ namespace Yesla
         private static void ResetWorld()
         {
             Autopilot.Reset();
+            Banter.Reset();
             Parking.Reset();
             Summon.Reset();
             Driver.Reset();
@@ -99,6 +100,7 @@ namespace Yesla
 #endif
             Vehicle.Fleet.Tick();
             Autopilot.Tick();
+            Banter.Tick();
             Summon.Tick();
             if (Net.YeslaNet.IsHost) Parking.HostTick();
             Vehicle.Sentry.Tick();

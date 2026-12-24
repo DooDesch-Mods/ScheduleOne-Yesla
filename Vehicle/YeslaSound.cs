@@ -29,13 +29,21 @@ namespace Yesla.Vehicle
             set += SetClip(sound.EngineIdleSource, _idle, "idle");
             set += SetClip(sound.EngineStartSource, _start, "start");
 
-            // Pitch 0.7 at a standstill to 1.9 at top speed; the clip's fundamental is 110 Hz, so ~77 to ~210 Hz.
-            sound.EngineLoopPitchCurve = AnimationCurve.EaseInOut(0f, 0.7f, 1f, 1.9f);
-            // Quiet when rolling slowly, never louder than the vanilla engines.
-            sound.EngineLoopVolumeCurve = AnimationCurve.EaseInOut(0f, 0.12f, 1f, 0.55f);
+            // Most driving happens in the lower half of the speed range, so that is where the pitch climbs: 66 Hz at a
+            // standstill, 150 Hz at a quarter of the top speed, 260 Hz flat out.
+            sound.EngineLoopPitchCurve = Curve((0f, 0.6f), (0.12f, 0.95f), (0.25f, 1.36f), (0.5f, 1.85f), (1f, 2.4f));
+            // Silent when standing, never louder than the vanilla engines.
+            sound.EngineLoopVolumeCurve = Curve((0f, 0f), (0.05f, 0.2f), (0.25f, 0.36f), (1f, 0.58f));
 
             Core.Log.Msg("[Sound] electric drive sound on: " + set + " of 3 engine sources replaced.");
             return set == 3;
+        }
+
+        private static AnimationCurve Curve(params (float at, float value)[] points)
+        {
+            var curve = new AnimationCurve();
+            foreach (var (at, value) in points) curve.AddKey(at, value);
+            return curve;
         }
 
         private static int SetClip(Il2CppScheduleOne.Audio.AudioSourceController controller, AudioClip clip, string what)

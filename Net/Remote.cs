@@ -127,6 +127,7 @@ namespace Yesla.Net
                         if (refused != null) Core.Log.Warning("[Remote] plate refused: " + refused + ".");
                         return;
                     }
+                case "req.say": YeslaNet.ToAll("say", m.Arg(0), m.Arg(1), m.Arg(2), m.Arg(3)); return;
                 case "req.park":
                     {
                         LandVehicle car = OwnedCar(m, out string why);
@@ -162,6 +163,7 @@ namespace Yesla.Net
             {
                 case "cars": Fleet.ApplyState(m.Arg(0)); return;
                 case "summon": Summon.ApplyState(m.Arg(0), m.Arg(1), m.Arg(2)); return;
+                case "say": Banter.Apply(m.Arg(0), m.Arg(1), m.Arg(2), m.Arg(3)); return;
                 case "sentry": Sentry.ApplyState(m.Arg(0), m.Arg(1), m.Arg(2)); return;
                 default:
                     Core.Log.Warning("[Remote] unknown state " + m + " - is every player on the same Yesla version?");

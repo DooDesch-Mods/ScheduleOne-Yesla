@@ -101,6 +101,7 @@ namespace Yesla.Driving
                 Car = car, Who = "Assisted Driving", Profile = DriveProfile.Current, Target = Destination.Value, ParkRadius = ParkRadius,
                 Parking = spot => SetState(DriveState.Parking, "parking in " + spot.Label), Done = OnDone,
             });
+            if (Active) Banter.Say(car, DriveProfile.Current.RunsRed ? Topic.EngageMad : Topic.Engage);
             why = Active ? string.Empty : LastReason;
             return Active;
         }
@@ -109,7 +110,9 @@ namespace Yesla.Driving
         {
             if (!Active) { Core.Log.Msg("[Autopilot] the drive ended (" + end + ") after Assisted Driving did."); return; }
             DriveState was = State;
+            LandVehicle car = _car;
             _car = null;
+            Banter.Say(car, end == DriveEnd.Parked || end == DriveEnd.Arrived ? Topic.Rating : end == DriveEnd.AtKerb ? Topic.RatingKerb : Topic.Stuck);
             switch (end)
             {
                 case DriveEnd.Parked: SetState(DriveState.Arrived, "parked at a parking spot at " + DestinationLabel, was); break;
@@ -130,7 +133,7 @@ namespace Yesla.Driving
             LandVehicle car = _car;
             _car = null;
             if (car == null) Core.Log.Warning("[Autopilot] disengaged with no car - nothing to let go of.");
-            else Driver.Stop(car, reason);
+            else { Driver.Stop(car, reason); Banter.Say(car, Topic.Takeover); }
             SetState(DriveState.Aborted, reason, was);
         }
 
@@ -206,11 +209,6 @@ namespace Yesla.Driving
             if (was == next) { Core.Log.Msg("[Autopilot] " + next + " (" + reason + ")"); State = next; return; }
             Core.Log.Msg("[Autopilot] " + was + " -> " + next + " (" + reason + ")");
             State = next;
-            // The centre screen's chimes: rising when Assisted Driving takes over, falling when it hands back.
-            bool wasOn = was == DriveState.Driving || was == DriveState.Parking;
-            bool isOn = next == DriveState.Driving || next == DriveState.Parking;
-            if (wasOn != isOn && Vehicle.Clips.PlayCabin(isOn ? "chime_on" : "chime_off", 0.6f))
-                Core.Log.Msg("[Autopilot] " + (isOn ? "engage" : "disengage") + " chime.");
         }
 
         internal static void Reset()

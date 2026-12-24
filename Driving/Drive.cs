@@ -79,6 +79,8 @@ namespace Yesla.Driving
         internal float Started { get; } = Time.time;
         internal float HardestBrake { get; private set; }
         internal int Changes { get; private set; }
+        /// <summary>Red lights driven through on purpose.</summary>
+        internal int RedsRun { get; private set; }
 
         internal bool WaitsForRoute => _asking;
         internal bool Parking => _purpose == Purpose.Park && (_phase == Phase.Move || _phase == Phase.Think);
@@ -697,7 +699,7 @@ namespace Yesla.Driving
                     bool clear = d < 18f && (runs && d < 3f || !_watch.Busy(l.Centre + _pose.Forward * 8f, 20f));
                     if (clear)
                     {
-                        if (!runs) { _runs[l] = true; Core.Log.Msg("[Driver] nobody at the junction - through the red light."); }
+                        if (!runs) { _runs[l] = true; RedsRun++; Core.Log.Msg("[Driver] nobody at the junction - through the red light."); }
                         _capKmh = 35f; _capUntil = Time.time + 1f;
                         continue;
                     }

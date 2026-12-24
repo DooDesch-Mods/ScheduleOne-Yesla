@@ -28,8 +28,8 @@ namespace Yesla.Visual
         private static readonly Color Grey = new Color(0.84f, 0.86f, 0.89f);
         private static readonly Color Card = new Color(0.098f, 0.106f, 0.118f);
 
-        private static TextMeshPro _speed, _unit, _limit, _limitTitle, _state, _nextDistance, _nextWhat, _destName, _destDetail;
-        private static GameObject _nextCard, _destCard;
+        private static TextMeshPro _speed, _unit, _limit, _limitTitle, _state, _nextDistance, _nextWhat, _destName, _destDetail, _line;
+        private static GameObject _nextCard, _destCard, _lineCard, _stars;
         private static MeshFilter _arrow;
         private static Mesh _left, _right, _pin;
         private static TMP_FontAsset _font;
@@ -81,6 +81,25 @@ namespace Yesla.Visual
             _destName = Text(dest, "DestName", new Vector2(-destSize.x * 0.5f + 0.03f, 0.06f), new Vector2(destSize.x - 0.06f, 0.06f), 0.44f, TextAlignmentOptions.TopLeft, Color.white, -0.01f);
             _destDetail = Text(dest, "DestDetail", new Vector2(-destSize.x * 0.5f + 0.03f, -0.006f), new Vector2(destSize.x - 0.06f, 0.05f), 0.38f, TextAlignmentOptions.TopLeft, Grey, -0.01f);
 
+            // What the car says: a card under the top band, with five stars above the text when it reviews itself.
+            var lineSize = new Vector2(W * 2f - 0.06f, 0.15f);
+            _lineCard = Quad(root, "LineCard", new Vector2(0f, H - 0.29f - lineSize.y * 0.5f), lineSize, Card, 0.008f);
+            _line = Text(_lineCard.transform, "Line", new Vector2(-lineSize.x * 0.5f + 0.03f, 0.062f), new Vector2(lineSize.x - 0.06f, lineSize.y - 0.02f), 0.44f, TextAlignmentOptions.Left, Color.white, -0.01f);
+            _line.enableWordWrapping = true;
+            _stars = new GameObject("Stars") { layer = VizScene.Layer };
+            _stars.transform.SetParent(_lineCard.transform, false);
+            for (int i = 0; i < 5; i++)
+            {
+                var star = new GameObject("Star") { layer = VizScene.Layer };
+                star.transform.SetParent(_stars.transform, false);
+                star.transform.localPosition = new Vector3(-lineSize.x * 0.5f + 0.065f + i * 0.075f, 0.033f, -0.01f);
+                star.AddComponent<MeshFilter>().sharedMesh = Star();
+                var sr = star.AddComponent<MeshRenderer>();
+                sr.sharedMaterial = VizScene.Flat(new Color(1f, 0.78f, 0.2f));
+                sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            _lineCard.SetActive(false);
+
             // A long name ends in dots instead of running out of its card.
             _destName.overflowMode = _nextWhat.overflowMode = TextOverflowModes.Ellipsis;
             Core.Log.Msg("[Viz] overlay text " + (_font != null ? "in " + _font.name : "in TextMeshPro's default font") + ".");
@@ -113,6 +132,16 @@ namespace Yesla.Visual
                 // Distances round to 10 m, so the last few metres would read "0 m".
                 _nextDistance.text = info.NextMetres < Now ? L10n.T("Now") : Distance(info.NextMetres, imperial);
                 _nextWhat.text = what;
+            }
+
+            bool says = Driving.Banter.Showing;
+            if (_lineCard.activeSelf != says) _lineCard.SetActive(says);
+            if (says)
+            {
+                bool stars = Driving.Banter.Stars;
+                _stars.SetActive(stars);
+                _line.text = Driving.Banter.Text;
+                _line.alignment = stars ? TextAlignmentOptions.BottomLeft : TextAlignmentOptions.Left;
             }
 
             bool hasDest = !string.IsNullOrEmpty(info.Destination);
@@ -195,6 +224,19 @@ namespace Yesla.Visual
             return Build(right ? "YeslaViz_ArrowRight" : "YeslaViz_ArrowLeft", v, t);
         }
 
+        private static Mesh Star()
+        {
+            var v = new System.Collections.Generic.List<Vector3> { Vector3.zero };
+            var t = new System.Collections.Generic.List<int>();
+            for (int k = 0; k < 10; k++)
+            {
+                float a = Mathf.PI * 0.5f - k * Mathf.PI / 5f, r = (k & 1) == 0 ? 0.034f : 0.0145f;
+                v.Add(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f));
+                t.Add(0); t.Add(k + 1); t.Add(k == 9 ? 1 : k + 2);
+            }
+            return Build("YeslaViz_Star", v, t);
+        }
+
         /// <summary>A map pin in a 0.1 box: a round head over a point.</summary>
         private static Mesh Pin()
         {
@@ -254,8 +296,8 @@ namespace Yesla.Visual
 
         internal static void Reset()
         {
-            _speed = _unit = _limit = _limitTitle = _state = _nextDistance = _nextWhat = _destName = _destDetail = null;
-            _nextCard = _destCard = null;
+            _speed = _unit = _limit = _limitTitle = _state = _nextDistance = _nextWhat = _destName = _destDetail = _line = null;
+            _nextCard = _destCard = _lineCard = _stars = null;
             _arrow = null;
             _left = _right = _pin = null;
         }
