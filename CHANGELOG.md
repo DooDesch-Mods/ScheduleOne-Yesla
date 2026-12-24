@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.3.0] - 2026-12-24
+
+### Added
+
+- The Yesla comments on its own driving on the display and rates itself with five stars, in all eight languages.
+- Summon arrives with headlights and a honk, and you can hear the empty car coming.
+- The body nods when it brakes or speeds up, and unlocking the car flashes its lights.
+
+### Changed
+
+- Assisted Driving and Summon have a new driver: it steers straighter and plans its parking before it arrives.
+- When somebody stands in the way, the car honks, waits, then drives around them slowly.
+- The driving view is dark, seen from behind, and shows your own car. The panel sits above the hotbar.
+- When Assisted Driving cannot start, the phone tells you why.
+- Needs Chassis 1.15.3 and S1API 3.2.5.
+
+### Fixed
+
+- Black patches on the bumper and doors of the Yesla are gone.
+
+### Known issues
+
+- Mad Max can scrape a lamp post when it pulls out of a tight spot.
+- The car sometimes brakes hard.
+- Co-op is not tested with this update.
+
 ## [1.2.0] - 2026-12-07
 
 ### Changed
