@@ -760,6 +760,8 @@ namespace Yesla.Driving
             }
             else if (!now && _police)
             {
+                // An officer who gives up early must not turn the stop into a brake check: the car stands first.
+                if (MathF.Abs(_v) > 0.3f && _phase == Phase.Road) return;
                 if (_policeFree == 0f) _policeFree = Time.time + 2f;
                 if (Time.time < _policeFree) return;
                 _police = false;
