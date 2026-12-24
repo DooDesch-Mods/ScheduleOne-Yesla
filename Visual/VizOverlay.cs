@@ -148,7 +148,7 @@ namespace Yesla.Visual
             _stars = says && Driving.Banter.Stars;
             string line = says ? Driving.Banter.Text : info.Destination ?? string.Empty;
             string detail = string.IsNullOrEmpty(info.Destination) ? string.Empty
-                : info.RouteMetres > 1f ? Distance(info.RouteMetres, imperial) + "   " + Minutes(info) + " min" : L10n.T("Ready");
+                : info.RouteMetres > 1f ? Distance(info.RouteMetres, imperial) + "   " + Minutes(info) + " min" : string.Empty;
             if (Written.GetValueOrDefault(_say.Pointer) != line)
             {
                 // A long line takes the whole width and a second row; the distance steps aside for it.
