@@ -66,12 +66,12 @@ follow the game's volume sliders.
 | Key | What it does |
 |---|---|
 | `Y` | Assisted Driving (driver seat, your own car) |
-| `C` | First person |
+| `V` | First person (from Chassis) |
 | `N` | Visualisation |
 
 Everything is in `UserData/MelonPreferences.cfg` under `[Yesla]`:
 
-- `EngageKey`, `ViewKey`, `VisualisationKey` - the three keys, as Unity KeyCode names.
+- `EngageKey`, `VisualisationKey` - the two keys, as Unity KeyCode names. First person is `FirstPersonKey` in the Chassis settings.
 - `DriveProfile` - `chill`, `standard` or `madmax`.
 - `ParkDirection` - `auto`, `reverse` or `forward`. `auto` backs in unless the car already faces the spot.
 
