@@ -292,6 +292,8 @@ namespace Yesla.Driving
                 // that was just occupied stays simulated, so the errand keeps it that way.
                 if (job.Car.Rb != null && job.Car.Rb.isKinematic && !job.WokeUp) { Core.Log.Msg("[Summon] #" + job.CarId + " is kinematic away from every player - keeping it physical for the errand."); job.WokeUp = true; }
                 job.Car.timeOnLastOccupied = Time.timeSinceLevelLoad;
+                // The afterglow of a car left at night ends after a minute, the way to its owner may take longer.
+                if (job.Lit && job.Car.GetComponent<VehicleLights>() is { HeadlightsOn: false } dark) dark.HeadlightsOn = true;
                 if (!job.GoTo && !job.Parking && Time.time >= job.NextFollow) Follow(job);
             }
         }
@@ -356,7 +358,7 @@ namespace Yesla.Driving
         {
             VehicleLights lights = job.Car.GetComponent<VehicleLights>();
             if (lights == null) { Core.Log.Warning("[Summon] #" + job.CarId + " has no headlights to switch."); return; }
-            if (on ? lights.HeadlightsOn : !job.Lit) return;
+            if (!on && !job.Lit) return;
             // Whoever got in keeps the light; the switch is theirs from here on.
             if (!on && job.Car.IsOccupied) { Core.Log.Msg("[Summon] #" + job.CarId + " headlights stay on for its driver."); return; }
             job.Lit = on;
