@@ -964,7 +964,7 @@ namespace Yesla.Driving
         private float StopIn(float room, float to, float v, string what)
         {
             float soft = _profile.BrakeDecel * 0.85f;
-            if (room <= 0.05f) return v > to + 0.2f ? -MathF.Max(soft, MathF.Min(HardBrake, (v - to) * 3f)) : MathF.Min(-0.5f, (to - v) * 2f - 0.5f);
+            if (room <= 0.05f) return v > to + 0.2f ? -MathF.Max(soft, MathF.Min(HardBrake, (v - to) * 1.6f)) : MathF.Min(-0.5f, (to - v) * 2f - 0.5f);
             float need = v > to ? (v * v - to * to) / (2f * room) : 0f;
             float reach = (MathF.Sqrt(to * to + 2f * soft * room) - v) * 1.8f;
             if (need > soft * 0.65f) reach = MathF.Min(reach, -need);
