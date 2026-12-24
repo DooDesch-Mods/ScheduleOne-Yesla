@@ -132,6 +132,8 @@ namespace Yesla.Driving
             if (v < BodyBrakeBelow && _accel < 0f) { _pedal = -1; pedal = 0f; }
             else if (_pedal >= 0 && need < 0f && need > -Coast) pedal = 0f;
             else if (_pedal < 0 && need > 0f && need < Coast * 0.5f) pedal = 0f;
+            // Nobody steps on the power to slow down less: a car that slows and drags too much is only let roll.
+            else if (_accel < -0.15f && need > 0f) pedal = 0f;
             else
             {
                 _pedal = need >= 0f ? 1 : -1;
