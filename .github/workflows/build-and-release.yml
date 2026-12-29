@@ -1,7 +1,7 @@
 name: Build and Release on Tag
 
 # Push a tag "vX.Y.Z" on the default branch and this builds Release, publishes a GitHub
-# Release, and uploads to Thunderstore + Nexus. Mirrors the Personnel pipeline, plus the GitHub-only Debug zip.
+# Release, and uploads to Nexus (not Thunderstore). Mirrors the Personnel pipeline, plus the GitHub-only Debug zip.
 #
 # One-time setup:
 #   - Private build-libs repo  ${owner}/ScheduleOne-Workspace  must contain:
@@ -422,49 +422,8 @@ jobs:
           curl -sS -f -X POST -H "Content-Type: application/json" -d @payload.json "$WEBHOOK" \
             && echo "announced $NAME $VERSION"
 
-  thunderstore:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Download built ZIP
-        uses: actions/download-artifact@v4
-        with:
-          name: Yesla
-
-      - name: Extract ZIP for Thunderstore
-        run: |
-          mkdir -p thunderstore-package
-          unzip -q "Yesla_${{ needs.build.outputs.version }}.zip" -d thunderstore-package/
-
-      # The package's dependencies are the ones in thunderstore/manifest.json, the file that also ships in the
-      # zip. There is no second list in this workflow to keep in step.
-      - name: Read dependencies from thunderstore/manifest.json
-        id: manifest-deps
-        run: |
-          set -euo pipefail
-          DEPS=$(jq -r '.dependencies[]' thunderstore/manifest.json)
-          if [ -z "$DEPS" ]; then echo "::error::thunderstore/manifest.json lists no dependencies."; exit 1; fi
-          echo "Thunderstore dependencies:"; echo "$DEPS"
-          { echo "deps<<DEPS_EOF"; echo "$DEPS"; echo "DEPS_EOF"; } >> "$GITHUB_OUTPUT"
-
-      - name: Upload to Thunderstore
-        uses: GreenTF/upload-thunderstore-package@v4.3
-        with:
-          token: ${{ secrets.THUNDERSTORE_TOKEN }}
-          community: schedule-i
-          repo: thunderstore.io
-          namespace: DooDesch
-          name: Yesla
-          description: Buy the Yesla Model 3 electric sedan at the dealership, send it a destination from your phone and let Yesla Assisted Driving take you there.
-          version: ${{ needs.build.outputs.version }}
-          path: thunderstore-package
-          # Sideload is left out on purpose: it only adds the phone app, and Yesla runs without it.
-          deps: ${{ steps.manifest-deps.outputs.deps }}
-          categories: |
-            Mods
+  # Thunderstore is deliberately not uploaded on a tag: at most one Thunderstore update per mod and day.
+  # The upload runs separately from the release ZIP of the latest GitHub release.
 
   nexus:
     needs: build
