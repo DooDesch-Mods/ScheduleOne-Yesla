@@ -32,6 +32,8 @@ namespace Yesla.Visual
         private const float MaxFootprint = 150f;
         /// <summary>A bottom this far above the car hangs in the air: a shelter roof or an awning the car drives under.</summary>
         private const float Overhead = 2f;
+        /// <summary>What stands out of a road less than this belongs to the road: a bridge's pillars.</summary>
+        private const float InRoad = 0.8f;
         private const float CellSize = 25f;
         /// <summary>A cell that takes longer than this to read is reported.</summary>
         private const double SlowCellMs = 6.0;
@@ -293,6 +295,8 @@ namespace Yesla.Visual
                 {
                     // Building a block's mesh takes a moment, so a new street spreads over several pictures.
                     if (ghosts || _built >= 3) continue;
+                    // What crosses a road is settled once, so the road there has to be known: after getting into another car it is still the old place's.
+                    if (VizScene.Ground == null || !VizScene.Ground.Covers(Sheet.Of(b.Bounds.min), Sheet.Of(b.Bounds.max))) continue;
                     _built++;
                     try { Make(b); }
                     catch (Exception x) { b.Failed = true; Core.Log.Error("[Viz] buildings: a block could not be built and stays out: " + x.Message); continue; }
@@ -351,17 +355,13 @@ namespace Yesla.Visual
                     foreach (int i in t) points.Add(world[i]);
                 }
             }
-            if (!own)
             {
                 Vector3 c = b.Source != null ? b.Source.bounds.center : Vector3.zero, h = b.Source != null ? b.Source.bounds.extents : Vector3.one * 0.5f;
                 var k = new P3[8];
                 for (int i = 0; i < 8; i++) k[i] = Sheet.Of(m.MultiplyPoint3x4(new Vector3(c.x + ((i & 1) == 0 ? -h.x : h.x), c.y + ((i & 2) == 0 ? -h.y : h.y), c.z + ((i & 4) == 0 ? -h.z : h.z))));
-                if (b.Source != null)
-                {
-                    _boxed++;
-                    if (OverRoad(k)) { b.Failed = true; _overRoad++; return; }
-                }
-                foreach (int i in Cube) points.Add(k[i]);
+                if (!own && b.Source != null) _boxed++;
+                if (OverRoad(k, out bool clear) && (clear || !own && b.Source != null)) { b.Failed = true; _overRoad++; return; }
+                if (!own) foreach (int i in Cube) points.Add(k[i]);
             }
 
             float low = float.MaxValue, high = float.MinValue;
@@ -398,18 +398,26 @@ namespace Yesla.Visual
         /// <summary>The faces of a box whose corners count up in X, then Y, then Z.</summary>
         private static readonly int[] Cube = { 0, 1, 3, 0, 3, 2, 4, 5, 7, 4, 7, 6, 0, 2, 6, 0, 6, 4, 1, 3, 7, 1, 7, 5, 2, 3, 7, 2, 7, 6 };
 
-        private static bool OverRoad(P3[] k)
+        /// <summary>Whether a road runs through the footprint; <paramref name="clear"/> when it stays below the road, like a bridge's pillar, or the car drives under it.</summary>
+        private static bool OverRoad(P3[] k, out bool clear)
         {
             VizRoads.Ground g = VizScene.Ground;
-            if (g == null) return false;
-            // The four lower corners span the footprint; a net of points over it finds a road that runs through.
-            for (int i = 0; i <= 8; i++)
-                for (int j = 0; j <= 8; j++)
-                {
-                    P3 p = P3.Lerp(P3.Lerp(k[0], k[1], i / 8f), P3.Lerp(k[4], k[5], i / 8f), j / 8f);
-                    if (g.OnRoad(p.X, p.Z)) return true;
-                }
-            return false;
+            bool road = false, below = true, above = true;
+            float low = float.MaxValue, top = float.MinValue;
+            foreach (P3 c in k) { low = MathF.Min(low, c.Y); top = MathF.Max(top, c.Y); }
+            // A net of points finds a road that runs through. It fills the whole box: many meshes, the bridges too, lie on
+            // their side in their own axes, so no fixed four corners are the footprint.
+            for (int n = 0; n < 9 * 9 * 9; n++)
+            {
+                float x = n % 9 / 8f, y = n / 9 % 9 / 8f, z = n / 81 / 8f;
+                P3 p = P3.Lerp(P3.Lerp(P3.Lerp(k[0], k[1], x), P3.Lerp(k[2], k[3], x), y), P3.Lerp(P3.Lerp(k[4], k[5], x), P3.Lerp(k[6], k[7], x), y), z);
+                if (!g.OnRoad(p.X, p.Z)) continue;
+                road = true;
+                below &= g.Above(new P3(p.X, top, p.Z)) < InRoad;
+                above &= g.Above(new P3(p.X, low, p.Z)) > Overhead;
+            }
+            clear = below || above;
+            return road;
         }
 
         private static (int, int) CellOf(Vector3 p) => (Mathf.FloorToInt(p.x / CellSize), Mathf.FloorToInt(p.z / CellSize));

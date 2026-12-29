@@ -556,6 +556,18 @@ namespace Yesla.Driving
             Say(_purpose == Purpose.Park ? "parking" : _purpose == Purpose.Pass ? "going round" : _purpose == Purpose.Join ? "pulling out" : "pulling over");
             Look(_track, _trackS, v, 12f, dt);
             if (_hasHazard) accel = MathF.Min(accel, For(_hazard, _trackS, v));
+            // A way that runs along the road can reach a stop line before the car is back on its line.
+            if (_track.Dir > 0f && Line != null)
+            {
+                float at = Line.Project(_pose, _s, 5f, 40f, out float beside, out float turned);
+                string why = null;
+                if (MathF.Abs(beside) < 4f && MathF.Abs(turned) < 0.6f) accel = MathF.Min(accel, Lights(at, v, ref why));
+                if (why != null)
+                {
+                    Say(why);
+                    if (_parkingSince >= 0f && MathF.Abs(v) < 0.1f) _parkingSince += dt;
+                }
+            }
             if (_police)
             {
                 accel = MathF.Min(accel, -2.5f);
@@ -690,7 +702,7 @@ namespace Yesla.Driving
             float cap = Time.time < _capUntil || _s < _passUntil ? _capKmh / 3.6f : float.MaxValue;
             float accel = Follow(Line, _s, v, cap, _profile.BrakeDecel);
             string why = Line.Value(Line.V, _s) < Line.Value(Line.Limit, _s) - 0.5f ? "slowing for the way ahead" : "cruising";
-            accel = Stricter(accel, Lights(v, dt, ref why), ref why, null);
+            accel = Stricter(accel, Lights(_s, v, ref why), ref why, null);
             accel = Stricter(accel, Walks(v, dt), ref why, "somebody on the crossing");
             accel = Stricter(accel, Police(v), ref why, "police");
             Look(Line, _s, v, MathF.Max(18f, v * v / (2f * _profile.BrakeDecel) + v * 1.5f + 12f), dt);
@@ -736,28 +748,38 @@ namespace Yesla.Driving
 
         private static string Name(Hazard h) => h.Kind == HazardKind.Crossing ? "cross traffic: " + h.What : h.Kind == HazardKind.Person ? "somebody in the way: " + h.What : "behind " + h.What;
 
-        /// <summary>The strictest traffic light line ahead.</summary>
-        private float Lights(float v, float dt, ref string why)
+        /// <summary>The strictest traffic light line ahead of the car at <paramref name="s"/> on its line.</summary>
+        private float Lights(float s, float v, ref string why)
         {
             float best = float.MaxValue;
             foreach (DriveLine.StopLine l in Line.Lights)
             {
-                float d = Line.Driven(l.S) - _shape.Front - LightGap - _s;
-                if (d < -1.4f && d > -2.5f && v > 0.5f && l.Light != null && l.Light.activeInHierarchy && _runs.TryGetValue(l, out bool may) && !may)
+                float d = Line.Driven(l.S) - _shape.Front - LightGap - s;
+                // A car that was stopping and came to stand a little over the line waits there, it is not in the junction yet.
+                bool stopping = _runs.TryGetValue(l, out bool may) && !may;
+                if (d < (stopping ? -2.5f : -1.4f))
                 {
+                    if (!stopping || d < -4f || v < 0.5f || l.Light == null || !l.Light.activeInHierarchy) continue;
                     _runs[l] = true;
                     Core.Log.Warning("[Driver] over a red light's line at " + (v * 3.6f).ToString("F0") + " km/h.");
+                    continue;
                 }
-                if (d < -1.4f || d > 80f) continue;
+                if (d > 80f) continue;
                 if (l.Light == null || !l.Light.activeInHierarchy) { _runs.Remove(l); continue; }
                 bool seen = _runs.TryGetValue(l, out bool runs);
-                if (runs && !_profile.RunsRed) continue;
                 float need = v * v / (2f * MathF.Max(0.1f, d));
+                if (runs && !_profile.RunsRed)
+                {
+                    if (need > 1.5f) continue;
+                    // Something else slowed the car since, and now it can stop after all.
+                    _runs[l] = false;
+                }
                 // It changed right in front of the car: stopping would take a hard brake, so it goes on. Decided once,
                 // when it changes, or the car brakes hard first and lets go again closer to the line.
                 if (!seen)
                 {
-                    _runs[l] = runs = v > 4f && need > MathF.Max(LateBrake, _profile.BrakeDecel);
+                    // Over the line already on green, it clears the junction.
+                    _runs[l] = runs = d < -LightGap && v > 1f || v > 4f && need > MathF.Max(LateBrake, _profile.BrakeDecel);
                     if (runs) { Core.Log.Msg("[Driver] the light changed " + d.ToString("F0") + " m ahead at " + (v * 3.6f).ToString("F0") + " km/h - too late to stop."); continue; }
                 }
                 if (_profile.RunsRed)
@@ -1049,12 +1071,14 @@ namespace Yesla.Driving
             if (to < EaseFrom && v > EaseFrom)
             {
                 // The metres that takes, as long as what is left still does without a harder brake.
-                float ease = MathF.Min((EaseFrom * EaseFrom - to * to) / soft, room - (v * v - EaseFrom * EaseFrom) / (2f * soft));
+                float ease = MathF.Min((EaseFrom * EaseFrom - to * to) / soft, room - (v * v - EaseFrom * EaseFrom) / (2f * brake));
                 if (ease > 0f) { room -= ease; to = EaseFrom; }
             }
             if (room <= 0.05f) return v > to + 0.2f ? -MathF.Max(soft, MathF.Min(HardBrake, (v - to) * 1.6f)) : MathF.Min(-0.5f, (to - v) * 2f - 0.5f);
             float need = v > to ? (v * v - to * to) / (2f * room) : 0f;
-            float reach = (MathF.Sqrt(to * to + 2f * soft * room) - v) * 1.8f;
+            // The brake builds up over a moment, longest for a gentle profile that is still speeding up; the car rolls on meanwhile.
+            float change = MathF.Max(0f, _control.Accel + soft), build = v * change * change / (2f * _profile.Jerk * soft);
+            float reach = (MathF.Sqrt(to * to + 2f * soft * MathF.Max(0f, room - build)) - v) * 1.8f;
             // At a crawl a few centimetres too far are nothing, a hard brake is.
             if (v <= EaseFrom) need = MathF.Min(need, _profile.BrakeDecel);
             if (need > soft * 0.65f) reach = MathF.Min(reach, -need);

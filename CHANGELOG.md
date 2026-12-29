@@ -16,6 +16,8 @@
 - The car lets go of half the brake just before it stands, so a stop no longer ends with a jolt.
 - People who step onto the road are seen earlier at higher speeds.
 - A light that turns red right in front of the car no longer makes it brake hard on the line.
+- The car watches the traffic lights while it pulls out or goes round something. Before, a drive that began just before a red light went through it.
+- The car starts to brake for a stop early enough to stand before the line, also when it is still speeding up. Chill could end up over it.
 - A car that has to stop while it pulls out of a tight spot sets off again instead of standing there for good.
 - The car takes another road when a police checkpoint or something else blocks its way, also when that happens during the drive.
 - The car no longer gets stuck on ramps and slopes.
@@ -23,6 +25,7 @@
 - The way into a parking spot takes the cars around the spot into account, also when it is planned from further away.
 - The nose of the car stays clear of lamp posts and bollards, in gentle bends as well.
 - The headlights no longer blink when the car honks at somebody during a drive.
+- The visualisation no longer shows a bridge's deck and pillars as a box across the road.
 - In first person you no longer see your own body without a head when you look back.
 - Sentry Mode and your own licence plate are still there after you save and load. The game deleted the file they are kept in.
 - In co-op, a player who joins while the host is still busy gets the car records after all.
