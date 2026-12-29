@@ -65,6 +65,8 @@ namespace Yesla.Driving
         private float _nextLook, _blockedFor, _nextPass, _honkAt;
         private IntPtr _blockedBy;
         private readonly Dictionary<DriveLine.StopLine, bool> _runs = new Dictionary<DriveLine.StopLine, bool>();
+        /// <summary>The lights ahead that were green when last looked at.</summary>
+        private readonly HashSet<DriveLine.StopLine> _green = new HashSet<DriveLine.StopLine>();
         private readonly Dictionary<int, float> _walkWait = new Dictionary<int, float>();
 
         private float _policeStop = -1f, _policeFree, _nextPolice;
@@ -392,6 +394,7 @@ namespace Yesla.Driving
             _parkPlans = 0;
             _passUntil = -1f;
             _runs.Clear();
+            _green.Clear();
             _walkWait.Clear();
             _hasHazard = false;
         }
@@ -561,7 +564,9 @@ namespace Yesla.Driving
             {
                 float at = Line.Project(_pose, _s, 5f, 40f, out float beside, out float turned);
                 string why = null;
-                if (MathF.Abs(beside) < 4f && MathF.Abs(turned) < 0.6f) accel = MathF.Min(accel, Lights(at, v, ref why));
+                // A car that stands across reaches the line with a front corner, and less far ahead than a straight one.
+                float ahead = _shape.Front * MathF.Cos(turned) + _shape.HalfWidth * MathF.Abs(MathF.Sin(turned));
+                if (MathF.Abs(beside) < 4f && MathF.Abs(turned) < 1.5f) accel = MathF.Min(accel, Lights(at + ahead - _shape.Front, v, ref why));
                 if (why != null)
                 {
                     Say(why);
@@ -765,8 +770,8 @@ namespace Yesla.Driving
                     continue;
                 }
                 if (d > 80f) continue;
-                if (l.Light == null || !l.Light.activeInHierarchy) { _runs.Remove(l); continue; }
-                bool seen = _runs.TryGetValue(l, out bool runs);
+                if (l.Light == null || !l.Light.activeInHierarchy) { _runs.Remove(l); _green.Add(l); continue; }
+                bool seen = _runs.TryGetValue(l, out bool runs), changed = _green.Remove(l);
                 float need = v * v / (2f * MathF.Max(0.1f, d));
                 if (runs && !_profile.RunsRed)
                 {
@@ -779,7 +784,7 @@ namespace Yesla.Driving
                 if (!seen)
                 {
                     // Over the line already on green, it clears the junction.
-                    _runs[l] = runs = d < -LightGap && v > 1f || v > 4f && need > MathF.Max(LateBrake, _profile.BrakeDecel);
+                    _runs[l] = runs = changed && d < -LightGap && v > 1f || v > 4f && need > MathF.Max(LateBrake, _profile.BrakeDecel);
                     if (runs) { Core.Log.Msg("[Driver] the light changed " + d.ToString("F0") + " m ahead at " + (v * 3.6f).ToString("F0") + " km/h - too late to stop."); continue; }
                 }
                 if (_profile.RunsRed)

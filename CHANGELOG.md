@@ -14,9 +14,10 @@
 - Mad Max no longer swings wide in fast bends and into lamp posts.
 - The car stops smoothly at red lights, crossings and checkpoints instead of braking hard over the last metre.
 - The car lets go of half the brake just before it stands, so a stop no longer ends with a jolt.
+- The car knows the pedestrian crossings again on game update 0.4.9 and stops for people on them.
 - People who step onto the road are seen earlier at higher speeds.
 - A light that turns red right in front of the car no longer makes it brake hard on the line.
-- The car watches the traffic lights while it pulls out or goes round something. Before, a drive that began just before a red light went through it.
+- The car watches the traffic lights while it pulls out or goes round something, also when it stands at an angle to the road. Before, a drive that began just before a red light went through it.
 - The car starts to brake for a stop early enough to stand before the line, also when it is still speeding up. Chill could end up over it.
 - A car that has to stop while it pulls out of a tight spot sets off again instead of standing there for good.
 - The car takes another road when a police checkpoint or something else blocks its way, also when that happens during the drive.
