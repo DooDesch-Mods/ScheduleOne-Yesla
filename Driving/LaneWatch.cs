@@ -62,9 +62,11 @@ namespace Yesla.Driving
 
         /// <summary>
         /// The nearest hazard on <paramref name="track"/> from <paramref name="s"/> on, looking <paramref name="far"/>
-        /// metres ahead; <paramref name="v"/> is the car's speed. False when the way is free.
+        /// metres ahead; <paramref name="v"/> is the car's speed. On a <paramref name="planned"/> way the plan already chose
+        /// its distance to whatever stands there: only what has moved into it since counts.
+        /// People are carried forward <paramref name="foresee"/> seconds. False when the way is free.
         /// </summary>
-        internal bool Look(Track track, float s, float v, float far, out Hazard found)
+        internal bool Look(Track track, float s, float v, float far, bool planned, float foresee, out Hazard found)
         {
             Refresh();
             found = new Hazard { Gap = float.MaxValue };
@@ -73,7 +75,7 @@ namespace Yesla.Driving
             float a0 = -_shape.Rear, a1 = _shape.Front;
             foreach (Seen o in _near)
             {
-                float margin = o.Kind == HazardKind.Person ? PersonMargin : CarMargin;
+                float margin = o.Kind == HazardKind.Person ? PersonMargin : planned && o.M.Vel.sqrMagnitude < 1f ? 0f : CarMargin;
                 float reach = (o.HalfLong + a1 + 1f) * (o.HalfLong + a1 + 1f);
                 bool moves = o.M.Vel.sqrMagnitude > 1f;
                 var now = new Block(o.M.Pos, o.M.Forward, o.HalfLong, o.HalfWide);
@@ -101,7 +103,7 @@ namespace Yesla.Driving
                     if (along < -1f) { from = MathF.Max(0f, from * v / MathF.Max(0.5f, v - along)); along = 0f; }
                     else if (moves && along < 1f) along = 0f;
                 }
-                else if (moves && Meets(track, s, v, far, o, margin, out from)) { kind = o.Kind == HazardKind.Person ? HazardKind.Person : HazardKind.Crossing; to = from; }
+                else if (moves && Meets(track, s, v, far, o, margin, foresee, out from)) { kind = o.Kind == HazardKind.Person ? HazardKind.Person : HazardKind.Crossing; to = from; }
                 if (from < 0f || from >= found.Gap) continue;
                 found = new Hazard
                 {
@@ -117,10 +119,10 @@ namespace Yesla.Driving
         /// Whether a moving car or person reaches the way at about the time this car does. Somebody driving the same way
         /// ahead is no crossing.
         /// </summary>
-        private bool Meets(Track track, float s, float v, float far, Seen o, float margin, out float at)
+        private bool Meets(Track track, float s, float v, float far, Seen o, float margin, float foresee, out float at)
         {
             at = -1f;
-            float pace = MathF.Max(v, 3.5f), seconds = o.Kind == HazardKind.Person ? 1.6f : Seconds;
+            float pace = MathF.Max(v, 3.5f), seconds = o.Kind == HazardKind.Person ? Math.Clamp(foresee, 1.6f, Seconds) : Seconds;
             float speed = MathF.Sqrt(o.M.Vel.x * o.M.Vel.x + o.M.Vel.z * o.M.Vel.z);
             Vector3 pos = o.M.Pos;
             float heading = MathF.Atan2(o.M.Vel.x, o.M.Vel.z);
@@ -178,15 +180,15 @@ namespace Yesla.Driving
             }
         }
 
-        /// <summary>Everything nearby that a plan has to go around, as boxes. People keep <paramref name="personRoom"/> metres.</summary>
-        internal List<Block> Blocks(float radius, float personRoom)
+        /// <summary>Everything near <paramref name="start"/> that a plan has to go around, as boxes. People keep <paramref name="personRoom"/> metres.</summary>
+        internal List<Block> Blocks(Pose start, float radius, float personRoom)
         {
             Refresh();
             var blocks = new List<Block>();
-            Vector3 here = _car.transform.position;
             foreach (Seen o in _near)
             {
-                if ((o.M.Pos - here).sqrMagnitude > radius * radius) continue;
+                float dx = o.M.Pos.x - start.X, dz = o.M.Pos.z - start.Z;
+                if (dx * dx + dz * dz > radius * radius) continue;
                 // A car driving through is gone by the time the plan is; the watch stops for it.
                 if (o.Kind != HazardKind.Person && o.M.Vel.sqrMagnitude > 4f) continue;
                 float room = o.Kind == HazardKind.Person ? personRoom : 0.1f;
@@ -293,7 +295,7 @@ namespace Yesla.Driving
 
         private static RoadCheckpoint[] _checkpoints;
 
-        private static RoadCheckpoint[] Checkpoints()
+        internal static RoadCheckpoint[] Checkpoints()
         {
             if (_checkpoints == null) _checkpoints = UnityEngine.Object.FindObjectsOfType<RoadCheckpoint>(true);
             return _checkpoints;

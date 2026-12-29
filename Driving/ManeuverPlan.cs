@@ -18,6 +18,8 @@ namespace Yesla.Driving
         internal struct Goal
         {
             internal Pose Pose;
+            /// <summary>Height of the ground there; on a hill it is not the car's.</summary>
+            internal float Y;
             /// <summary>Seconds this goal costs on top of the drive to it.</summary>
             internal float Extra;
             /// <summary>The last metre runs straight in this direction (+1, -1), 0 for any arrival.</summary>
@@ -92,7 +94,7 @@ namespace Yesla.Driving
             _open.Enqueue(0, Guess(start));
             _start = start;
             for (int i = goals.Count - 1; i >= 0; i--)
-                if (!GroundMap.Clear(car, goals[i].Pose, y, MathF.Min(margin, 0.08f), blocks)) goals.RemoveAt(i);
+                if (!GroundMap.Clear(car, goals[i].Pose, goals[i].Y, MathF.Min(margin, 0.08f), blocks)) goals.RemoveAt(i);
             if (goals.Count == 0) Status = State.Failed;
         }
 

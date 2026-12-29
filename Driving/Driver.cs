@@ -85,13 +85,13 @@ namespace Yesla.Driving
             return d?.Line?.Points;
         }
 
-        /// <summary>The profile of the driven car whose road seeker is <paramref name="seeker"/>, or null.</summary>
-        internal static DriveProfile ProfileForRoadSeeker(IntPtr seeker)
+        /// <summary>The drive of the car whose road seeker is <paramref name="seeker"/>, or null.</summary>
+        internal static Drive ForRoadSeeker(IntPtr seeker)
         {
             foreach (Drive d in Drives.Values)
             {
                 var agent = d.Order.Car != null ? d.Order.Car.Agent : null;
-                if (agent != null && agent.roadSeeker != null && agent.roadSeeker.Pointer == seeker) return d.Order.Profile;
+                if (agent != null && agent.roadSeeker != null && agent.roadSeeker.Pointer == seeker) return d;
             }
             return null;
         }
