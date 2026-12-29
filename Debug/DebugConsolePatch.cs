@@ -800,7 +800,7 @@ namespace Yesla.Debugging
                             if ((point.gameObject.name == Vehicle.MovingParts.FrunkName) == (end == "front")) { pick = point; break; }
                         if (pick == null) { Say("storage: no " + end + " access point on " + car.VehicleName); break; }
                         pick.StartInteract();
-                        Say("storage: opened at " + pick.gameObject.name + ", prompt '" + DooDesch.Compat.GameCompat.Get<string>(pick, "_currentMessage", "message") + "'");
+                        Say("storage: opened at " + pick.gameObject.name + ", prompt '" + pick._currentMessage + "'");
                         break;
                     }
 
@@ -899,7 +899,7 @@ namespace Yesla.Debugging
                         LandVehicle car = NearestOwnedCar(10f);
                         if (car == null) { Say("no player-owned car within 10 m"); break; }
                         car.Hovered();
-                        Say("use: prompt '" + DooDesch.Compat.GameCompat.Get<string>(car.intObj, "_currentMessage", "message") + "' state=" + car.intObj.interactionState);
+                        Say("use: prompt '" + car.intObj._currentMessage + "' state=" + car.intObj.interactionState);
                         car.Interacted();
                         Say("use: interacted with " + car.VehicleName + " - 'yesla probe' shows the seat");
                         break;
@@ -997,7 +997,7 @@ namespace Yesla.Debugging
                         {
                             if (_person == null) { Say("person: nobody held"); break; }
                             _person.Movement.SpeedController.SetSpeedMultiplier(1f);
-                            Say("person: " + DooDesch.Compat.GameCompat.NpcFullName(_person) + " may walk again");
+                            Say("person: " + _person.LongDisplayName + " may walk again");
                             _person = null;
                             break;
                         }
@@ -1016,7 +1016,7 @@ namespace Yesla.Debugging
                         _person = best;
                         best.Movement.SpeedController.SetSpeedMultiplier(0f);
                         best.Movement.Warp(at);
-                        Say("person: " + DooDesch.Compat.GameCompat.NpcFullName(best) + " stands at " + best.transform.position.ToString("F1") + ", asked for " + at.ToString("F1"));
+                        Say("person: " + best.LongDisplayName + " stands at " + best.transform.position.ToString("F1") + ", asked for " + at.ToString("F1"));
                         break;
                     }
 

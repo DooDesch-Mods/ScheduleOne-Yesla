@@ -22,6 +22,12 @@ namespace Yesla.Driving
         private const float Lead = 0.35f;                // m/s the wanted speed may run ahead of or behind the car
         private const float MostBrakeHelp = 7f, MostPushHelp = 4f;   // m/s²
 
+        /// <summary>
+        /// How much more the wheels have to turn than the bend alone asks for, per (m/s)²: the tyres slip more the harder
+        /// a bend is taken. Measured on the Yesla; without it Mad Max ran 0.6 m wide and met the lamp posts.
+        /// </summary>
+        private const float Understeer = 0.0035f;
+
         private readonly CarShape _shape;
         private float _accel, _ask, _jerk, _run, _extra = Rolling, _angle;
         private bool _running, _hold;
@@ -54,17 +60,19 @@ namespace Yesla.Driving
         /// Wheel angle for the rear axle to follow a track: the bend of the way itself plus what brings the car back onto
         /// it. The correction is laid out over distance, not time, so it is as calm at 5 km/h as at 50.
         /// </summary>
-        internal void Steer(LandVehicle car, float bend, float beside, float turned, float v, int dir, float dt)
+        internal float Aim(float bend, float beside, float turned, float v, int dir)
         {
             float reach = Mathf.Clamp(1.7f + 0.45f * MathF.Abs(v), 1.7f, 9f);
             beside = Mathf.Clamp(beside, -reach * 0.5f, reach * 0.5f);
             // Backwards the car runs against its heading, which turns the sign of what the offset needs.
-            float k = bend * MathF.Cos(turned) / MathF.Max(0.3f, 1f - bend * beside)
+            float k = bend * (1f + Understeer * v * v) * MathF.Cos(turned) / MathF.Max(0.3f, 1f - bend * beside)
                     - dir * 1.9f / reach * MathF.Sin(turned)
                     - beside / (reach * reach);
-            float want = Mathf.Clamp(Mathf.Atan(_shape.Wheelbase * k) * Mathf.Rad2Deg, -CarShape.Lock, CarShape.Lock);
-            Turn(car, want, dt);
+            return Mathf.Clamp(Mathf.Atan(_shape.Wheelbase * k) * Mathf.Rad2Deg, -CarShape.Lock, CarShape.Lock);
         }
+
+        internal void Steer(LandVehicle car, float bend, float beside, float turned, float v, int dir, float dt) =>
+            Turn(car, Aim(bend, beside, turned, v, dir), dt);
 
         internal void Turn(LandVehicle car, float degrees, float dt)
         {

@@ -150,7 +150,7 @@ namespace Yesla.Driving
         /// <summary>Loose things in the way that are neither a car nor a person, taller than a kerb.</summary>
         private void Things(Track track, float s, float far, float y, ref Hazard found)
         {
-            Transform self = _car.transform, seated = CarShape.Seated(_car);
+            Transform self = _car.transform;
             for (float d = 1.5f; d < far && d < found.Gap; d += 1.5f)
             {
                 Pose p = track.PoseAt(s + d);
@@ -165,7 +165,7 @@ namespace Yesla.Driving
                     if (!_loose.TryGetValue(c.Pointer, out bool loose))
                     {
                         Transform t = c.transform;
-                        loose = !t.IsChildOf(self) && !(seated != null && t.IsChildOf(seated)) && c.GetComponentInParent<LandVehicle>() == null
+                        loose = !t.IsChildOf(self) && c.GetComponentInParent<LandVehicle>() == null
                             && c.GetComponentInParent<Il2CppScheduleOne.NPCs.NPC>() == null && c.GetComponentInParent<Player>() == null
                             && c.GetComponentInParent<Il2CppScheduleOne.Trash.TrashItem>() == null;
                         _loose[c.Pointer] = loose;

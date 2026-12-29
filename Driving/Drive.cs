@@ -15,6 +15,8 @@ namespace Yesla.Driving
         private const float RouteSeconds = 12f, BuildAhead = 110f;
         private const double BuildMs = 3.0, ThinkMs = 6.0, SideMs = 3.0;
         private const float HardBrake = 7f;
+        /// <summary>A light that would need more than this to stop for, in m/s², is driven through.</summary>
+        private const float LateBrake = 3.4f;
         private const float LightGap = 1f, WalkGap = 0.8f, PersonGap = 2.5f, CrossGap = 2f, BarrierGap = 1.5f;
         private const float PassKmh = 25f, PassRoom = 0.6f;
         /// <summary>No going round something this close before a red light: the queue is waiting for the light.</summary>
@@ -622,7 +624,7 @@ namespace Yesla.Driving
                 if (_phase != Phase.Road) return;
             }
             if (_pullOver && !_pulled) StartPullOver();
-            Line.Build(BuildMs, _s + BuildAhead);
+            Line.Build(BuildMs, _s + MathF.Max(BuildAhead, BrakeRoom() + 40f));
             _s = Line.Project(_pose, _s, 4f, 10f, out _beside, out _turned);
             float v = MathF.Max(0f, _v), left = Line.End - _s;
             if ((MathF.Abs(_beside) > LostBeside || MathF.Abs(_turned) > LostTurned) && left > 2f)
@@ -702,11 +704,20 @@ namespace Yesla.Driving
                 }
                 if (d < -1.4f || d > 80f) continue;
                 if (l.Light == null || !l.Light.activeInHierarchy) { _runs.Remove(l); continue; }
-                if (_runs.TryGetValue(l, out bool runs) && runs && !_profile.RunsRed) continue;
+                bool seen = _runs.TryGetValue(l, out bool runs);
+                if (runs && !_profile.RunsRed) continue;
+                float need = v * v / (2f * MathF.Max(0.1f, d));
+                // It changed right in front of the car: stopping would take a hard brake, so it goes on. Decided once,
+                // when it changes, or the car brakes hard first and lets go again closer to the line.
+                if (!seen)
+                {
+                    _runs[l] = runs = v > 4f && need > MathF.Max(LateBrake, _profile.BrakeDecel);
+                    if (runs) { Core.Log.Msg("[Driver] the light changed " + d.ToString("F0") + " m ahead at " + (v * 3.6f).ToString("F0") + " km/h - too late to stop."); continue; }
+                }
                 if (_profile.RunsRed)
                 {
                     // Near enough to see: nobody about, go; else it counts like for everyone. Once past the line there is no going back.
-                    bool clear = d < 18f && (runs && d < 3f || !_watch.Busy(l.Centre + _pose.Forward * 8f, 20f));
+                    bool clear = runs && (d < 3f || need > _profile.BrakeDecel) || d < 18f && !_watch.Busy(l.Centre + _pose.Forward * 8f, 20f);
                     if (clear)
                     {
                         if (!runs) { _runs[l] = true; RedsRun++; Core.Log.Msg("[Driver] nobody at the junction - through the red light."); }
@@ -715,14 +726,7 @@ namespace Yesla.Driving
                     }
                     _runs[l] = false;
                 }
-                else if (d < 25f && !_runs.ContainsKey(l))
-                {
-                    // It turned amber right in front of the car: stopping would take a full brake, so it goes on.
-                    bool late = v * v / (2f * MathF.Max(0.1f, d)) > 4.5f;
-                    _runs[l] = late;
-                    if (late) { Core.Log.Msg("[Driver] the light changed " + d.ToString("F0") + " m ahead at " + (v * 3.6f).ToString("F0") + " km/h - too late to stop."); continue; }
-                }
-                float a = StopIn(d, 0f, v, "red light");
+                float a = StopIn(d, 0f, v, "red light", LightGap * 0.8f);
                 if (a < best) { best = a; why = "red light"; }
             }
             return best;
@@ -742,7 +746,7 @@ namespace Yesla.Driving
                 _walkWait.TryGetValue(i, out float waited);
                 if (v < 0.3f) _walkWait[i] = waited += dt;
                 if (waited > _profile.PersonWait) continue;
-                best = MathF.Min(best, StopIn(d, 0f, v, "somebody on the crossing"));
+                best = MathF.Min(best, StopIn(d, 0f, v, "somebody on the crossing", WalkGap * 0.6f));
             }
             return best;
         }
@@ -770,7 +774,7 @@ namespace Yesla.Driving
             if (now) _policeFree = 0f;
         }
 
-        private float Police(float v) => _police ? StopIn(_policeStop - _s, 0f, v, "police") : float.MaxValue;
+        private float Police(float v) => _police ? StopIn(_policeStop - _s, 0f, v, "police", 1f) : float.MaxValue;
 
         private void RoadEnds(float dt)
         {
@@ -893,7 +897,7 @@ namespace Yesla.Driving
             // manoeuvres can always stop.
             if (h.Kind == HazardKind.Crossing && _phase != Phase.Move && v > 2.5f && v * v / (2f * MathF.Max(0.1f, room)) > HardBrake) return float.MaxValue;
             // Part of the gap may go before a full brake is called for: standing a little close beats throwing people about.
-            float spare = h.Kind == HazardKind.Person ? 1.2f : h.Kind == HazardKind.Parked || h.Kind == HazardKind.Traffic ? 2f : 0f;
+            float spare = h.Kind == HazardKind.Person ? 1.2f : h.Kind == HazardKind.Parked || h.Kind == HazardKind.Traffic ? 2f : 1f;
             return StopIn(room, h.Speed, v, h.What, _phase == Phase.Move ? 0f : spare);
         }
 
@@ -976,7 +980,10 @@ namespace Yesla.Driving
             return Mathf.Clamp(MathF.Min(0f, along) + 1.6f * (here - v), -brake * 1.15f, _profile.Accel);
         }
 
-        /// <summary>The acceleration to be down to <paramref name="to"/> m/s in <paramref name="room"/> metres.</summary>
+        /// <summary>
+        /// The acceleration to be down to <paramref name="to"/> m/s in <paramref name="room"/> metres. Without
+        /// <paramref name="spare"/> metres to give, the last metre turns every small delay into a hard brake.
+        /// </summary>
         private float StopIn(float room, float to, float v, string what, float spare = 0f)
         {
             float must = room > 0f ? (v * v - to * to) / (2f * room) : float.MaxValue;
@@ -1001,7 +1008,8 @@ namespace Yesla.Driving
             if (MathF.Abs(v) < 0.12f)
             {
                 // Standing: stay put for anything closer than a small step, and put the wheels right before rolling.
-                float want = Mathf.Atan(_shape.Wheelbase * bend) * Mathf.Rad2Deg;
+                // The same angle it rolls with: aiming for the bend alone, a car standing beside the way turned its wheels to and fro for good.
+                float want = _control.Aim(bend, _beside, _turned, v, t.Dir);
                 bool turn = _phase == Phase.Move && MathF.Abs(want - _control.WheelAngle) > 9f;
                 if (accel < 0.25f || turn)
                 {

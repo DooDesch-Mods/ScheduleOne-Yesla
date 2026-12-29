@@ -1,7 +1,7 @@
 using System;
-using System.Reflection;
-using DooDesch.Compat;
 using HarmonyLib;
+using UnityEngine.Localization;
+using UnityEngine.Localization.Settings;
 using Il2CppFishNet;
 using Il2CppScheduleOne.Vehicles;
 using Il2CppScheduleOne.Vehicles.Modification;
@@ -48,6 +48,7 @@ namespace Yesla.Vehicle
 
             if (_prefab == null && !Build(manager)) return;
             LandVehicle lv = _prefab.GetComponent<LandVehicle>();
+            NameInTable();
 
             if (!RegisterWithFishNet(_prefab.GetComponent<FishNetObject>())) return;
 
@@ -92,9 +93,6 @@ namespace Yesla.Vehicle
 
             LandVehicle lv = clone.GetComponent<LandVehicle>();
             lv.vehicleCode = Code;
-            // 0.4.7: the string field vehicleName. 0.4.8 has no plain-text name field; NameOn048 answers the getter.
-            if (!GameCompat.Is048 && !GameCompat.Set(lv, Name, "vehicleName"))
-                Core.Log.Warning("[VehicleType] could not set the display name - the car shows the donor's name.");
             lv.vehiclePrice = Price;
             lv.TopSpeed = TopSpeed;
             ElectricDrive(lv);
@@ -114,6 +112,7 @@ namespace Yesla.Vehicle
             catch (Exception e) { Core.Log.Error("[VehicleType] the electric drive sound failed, the car keeps the donor engine: " + e); }
 
             _prefab = clone;
+            LocalizationSettings.add_SelectedLocaleChanged(new Action<Locale>(_ => NameInTable()));
             Core.Log.Msg("[VehicleType] built the '" + Code + "' prefab from '" + DonorCode + "'.");
             return true;
         }
@@ -155,26 +154,21 @@ namespace Yesla.Vehicle
         }
 
         /// <summary>
-        /// 0.4.8 reads the vehicle name from a Unity LocalizedString (<c>_localizedName</c>), which cannot hold plain
-        /// text, so the getter answers "Yesla Model 3" for this code. The dealer list, the confirm line and the map
-        /// marker all read it. 0.4.7 keeps the name in the string field set in <see cref="Build"/>.
+        /// The game reads the vehicle name from a Unity LocalizedString, and since 0.4.9 mostly without calling the
+        /// <c>VehicleName</c> getter a patch could answer. So the name is an entry in the table the donor's name is in,
+        /// which every language has its own copy of.
         /// </summary>
-        [HarmonyPatch]
-        private static class NameOn048
+        private static void NameInTable()
         {
-            private static bool Prepare()
+            try
             {
-                if (GameCompat.Is048) return true;
-                Core.Log.Msg("[VehicleType] game 0.4.7: the name lives in vehicleName, the VehicleName getter stays unpatched.");
-                return false;
+                var name = _prefab.GetComponent<LandVehicle>()._localizedName;
+                var table = LocalizationSettings.StringDatabase.GetTable(name.TableReference);
+                if (table == null) { Core.Log.Warning("[VehicleType] the game has no table of vehicle names - the car shows the donor's name."); return; }
+                if (table.GetEntry(Code) == null) table.AddEntry(Code, Name);
+                name.SetReference(name.TableReference, Code);
             }
-
-            private static MethodBase TargetMethod() => AccessTools.PropertyGetter(typeof(LandVehicle), nameof(LandVehicle.VehicleName));
-
-            private static void Postfix(LandVehicle __instance, ref string __result)
-            {
-                if (__instance != null && string.Equals(__instance.vehicleCode, Code, StringComparison.OrdinalIgnoreCase)) __result = Name;
-            }
+            catch (Exception e) { Core.Log.Error("[VehicleType] naming the car failed, it shows the donor's name: " + e); }
         }
     }
 }

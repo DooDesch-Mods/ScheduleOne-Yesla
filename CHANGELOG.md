@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.3.1] - 2026-12-30
+
+### Changed
+
+- Ready for game update 0.4.9. Older game versions need Yesla 1.3.0.
+- Needs Chassis 1.16.2 and S1API 3.3.0. Polyfill is no longer needed.
+- The mod builds without the author's private workspace: `dotnet build -c Release`, with the game and its mods installed.
+
+### Fixed
+
+- Mad Max no longer swings wide in fast bends and into lamp posts.
+- The car stops smoothly at red lights, crossings and checkpoints instead of braking hard over the last metre.
+- A light that turns red right in front of the car no longer makes it brake hard on the line.
+- A car that has to stop while it pulls out of a tight spot sets off again instead of standing there for good.
+- Sentry Mode and your own licence plate are still there after you save and load. The game deleted the file they are kept in.
+- In co-op, a player who joins while the host is still busy gets the car records after all.
+
 ## [1.3.0] - 2026-12-24
 
 ### Added

@@ -48,6 +48,7 @@ namespace Yesla
         public override void OnSceneWasLoaded(int buildIndex, string sceneName)
         {
             _inWorld = sceneName == "Main";
+            DooDesch.Localization.L10n.Ready = _inWorld;
             if (!_inWorld) ResetWorld();
         }
 
