@@ -41,6 +41,7 @@ namespace Yesla.Vehicle
 
         private const string FileName = "Yesla.cars";
         private const float ScanSeconds = 1f;
+        private const float SyncSeconds = 5f;
 
         // Host: by save GUID. Everyone: by network object id, as the host last broadcast it.
         private static readonly Dictionary<string, Rec> ByGuid = new Dictionary<string, Rec>();
@@ -48,7 +49,8 @@ namespace Yesla.Vehicle
         private static string _loadedFrom;
         private static float _nextScan;
         private static string _lastBroadcast = string.Empty;
-        private static bool _askedForSync;
+        private static bool _synced;
+        private static float _nextSync;
 
         /// <summary>Fires on every peer when the record of any car changed, the owner or lock in Chassis included.</summary>
         internal static event Action Changed;
@@ -61,6 +63,8 @@ namespace Yesla.Vehicle
             var earlier = ChassisApi.ResolveUnknownOwner;
             ChassisApi.ResolveUnknownOwner = lv => Import(lv) ?? earlier?.Invoke(lv);
             ChassisApi.OwnersChanged += () => { Revision++; Raise(); };
+            // The game clears files it does not know out of the save folder whenever it saves.
+            S1API.Lifecycle.GameLifecycle.OnSaveComplete += () => { if (YeslaNet.IsHost && ByGuid.Count > 0) Save(); };
             Core.Log.Msg("[Fleet] owners and locks come from Chassis; Yesla.cars records are imported for cars Chassis does not know yet.");
         }
 
@@ -169,10 +173,10 @@ namespace Yesla.Vehicle
 #endif
             if (!YeslaNet.IsHost)
             {
-                // A client that joined late has not seen a broadcast yet; ask once.
-                if (!_askedForSync && Player.Local != null)
+                // A client that joined late has not seen a broadcast yet; the first request can go out before the host listens.
+                if (!_synced && Player.Local != null && Time.unscaledTime >= _nextSync)
                 {
-                    _askedForSync = true;
+                    _nextSync = Time.unscaledTime + SyncSeconds;
                     YeslaNet.ToHost("req.sync", MyCode());
                 }
                 return;
@@ -240,6 +244,7 @@ namespace Yesla.Vehicle
         /// <summary>Everyone: apply the host's records.</summary>
         internal static void ApplyState(string payload)
         {
+            _synced = true;
             var next = new Dictionary<int, Rec>();
             foreach (string entry in (payload ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -346,7 +351,8 @@ namespace Yesla.Vehicle
             ById.Clear();
             _loadedFrom = null;
             _lastBroadcast = string.Empty;
-            _askedForSync = false;
+            _synced = false;
+            _nextSync = 0f;
             _nextScan = 0f;
         }
     }

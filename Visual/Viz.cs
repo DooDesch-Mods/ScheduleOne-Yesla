@@ -60,11 +60,13 @@ namespace Yesla.Visual
                 Cabin.Show(_car);
                 CabinLight.Show(_car, firstPerson);
                 CabinGlass.Show(_car, firstPerson);
+                OwnBody.Show(_car, firstPerson);
             }
             catch (Exception e)
             {
                 _failed = true;
                 Core.Log.Error("[Viz] the visualisation failed and is switched off until the world reloads: " + e);
+                OwnBody.Reset();
                 VizHud.Show(VizMode.Off);
             }
         }
@@ -95,6 +97,7 @@ namespace Yesla.Visual
             Cabin.Show(null);
             CabinLight.Show(null, false);
             CabinGlass.Show(null, false);
+            OwnBody.Show(null, false);
         }
 
         internal static void Reset()
@@ -105,6 +108,7 @@ namespace Yesla.Visual
             Cabin.Reset();
             CabinLight.Reset();
             CabinGlass.Reset();
+            OwnBody.Reset();
             VizHud.Destroy();
             VizScene.Destroy();
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using Il2CppPathfinding;
 using Il2CppScheduleOne.Police;
@@ -20,7 +21,8 @@ namespace Yesla.Driving
     /// the drive. Every other seeker, every NPC car, goes through vanilla untouched.
     ///
     /// A road through an active police checkpoint costs ten extra minutes: its gate opens on its own only for NPC
-    /// drivers, so a detour wins whenever there is one, and without one the car still gets there after the search.
+    /// drivers, so a detour wins whenever there is one, and without one the car still gets there after the search. A place the car
+    /// could not get past counts the same for the rest of its drive.
     /// </summary>
     [HarmonyPatch(typeof(Seeker), nameof(Seeker.StartPath), new[] { typeof(Vector3), typeof(Vector3), typeof(OnPathDelegate) })]
     internal static class RoadRouter
@@ -35,6 +37,8 @@ namespace Yesla.Driving
         private const float CheckpointSeconds = 600f;
         /// <summary>How far around a checkpoint's barrier a road connection counts as going through it, in metres.</summary>
         private const float CheckpointReach = 4f;
+        /// <summary>How near a road connection passes a place a car got stuck to count as the same road, in metres.</summary>
+        private const float ShutReach = 2.5f;
         /// <summary>Checkpoints switch on and off with the game's curfew and wanted state; re-read after this long.</summary>
         private const float CheckpointRefreshSeconds = 3f;
 
@@ -54,7 +58,10 @@ namespace Yesla.Driving
 
         private static HashSet<long> _closed = new HashSet<long>();
         private static RoadGraph _closedFor;
-        private static float _closedAt = -100f;
+        private static List<(IntPtr checkpoint, Bounds at)> _closedOf;
+        private static List<(IntPtr checkpoint, Bounds at)> _barriers = new List<(IntPtr, Bounds)>();
+        private static float _barriersAt = -100f;
+        private static readonly HashSet<IntPtr> Active = new HashSet<IntPtr>();
         private static string _closedLog = string.Empty;
 
         private static bool Prefix(Seeker __instance, Vector3 start, Vector3 end, OnPathDelegate callback, ref Path __result)
@@ -65,8 +72,9 @@ namespace Yesla.Driving
             if (_disabled) return true;
             try
             {
-                DriveProfile profile = Driver.ProfileForRoadSeeker(__instance.Pointer);
-                if (profile == null) return true;
+                Drive drive = Driver.ForRoadSeeker(__instance.Pointer);
+                if (drive == null) return true;
+                DriveProfile profile = drive.Order.Profile;
 
                 RoadGraph g = GraphFor(__instance);
                 if (g == null) return true;
@@ -81,6 +89,7 @@ namespace Yesla.Driving
                 }
 
                 HashSet<long> closed = ClosedEdges(g);
+                if (drive.Shut.Count > 0) closed = WithShut(g, closed, drive.Shut);
                 List<int> fastest = Search(g, from, to, profile, closed, byTime: true, out float fastSeconds, out float fastMetres);
                 if (fastest == null)
                 {
@@ -96,10 +105,13 @@ namespace Yesla.Driving
                 foreach (int n in fastest) points.Add(g.Pos[n]);
                 if (points.Count == 1) points.Add(g.Pos[fastest[0]]);
                 ABPath path = ABPath.FakePath(points, null);
+                // The game may hand out a finished path a second time: its old entry must not speak for the new one.
+                Answers.RemoveAll(a => Time.time - a.at > AnswerSeconds || a.path.Pointer == path.Pointer);
+                Answers.Add((path, through, Time.time));
 
                 Core.Log.Msg("[Router] " + profile.Label + " road leg: fastest " + fastMetres.ToString("F0") + " m / " + fastSeconds.ToString("F0") + " s"
                            + (shortest != null ? ", shortest " + shortMetres.ToString("F0") + " m / " + shortSeconds.ToString("F0") + " s" : ", shortest none")
-                           + ", " + fastest.Count + " nodes" + (through > 0 ? ", through a police checkpoint (no way around)" : "") + ".");
+                           + ", " + fastest.Count + " nodes" + (through > 0 ? ", through " + through + " closed road connection(s)" : "") + ".");
 
                 __result = path;
                 if (callback != null) callback.Invoke(path);
@@ -111,6 +123,66 @@ namespace Yesla.Driving
                 Core.Log.Error("[Router] fastest-route search failed, vanilla's shortest route is used: " + e);
                 return true;
             }
+        }
+
+        /// <summary>
+        /// Road legs handed out lately with the closed connections on them. Holding the path keeps its address from
+        /// being given to another one.
+        /// </summary>
+        private static readonly List<(Path path, int closed, float at)> Answers = new List<(Path, int, float)>();
+        private const float AnswerSeconds = 15f;
+        /// <summary>Metres a closed connection adds to a route when the game compares routes: more than any way across the map.</summary>
+        private const float ClosedMetres = 5000f;
+
+        /// <summary>
+        /// The game asks for several routes, one for each road near the car and the target, and drives the shortest. This
+        /// is the length it compares; without the extra a way through a checkpoint beats every longer one round it.
+        /// The method is a lambda whose number changes with the game's builds, so it is found by its signature.
+        /// </summary>
+        [HarmonyPatch]
+        private static class RouteLength
+        {
+            private static MethodBase Find()
+            {
+                foreach (MethodInfo m in AccessTools.GetDeclaredMethods(typeof(NavigationUtility.__c)))
+                {
+                    ParameterInfo[] p = m.GetParameters();
+                    if (m.ReturnType == typeof(float) && p.Length == 1 && p[0].ParameterType == typeof(PathGroup)) return m;
+                }
+                return null;
+            }
+
+            private static bool Prepare()
+            {
+                if (Find() != null) return true;
+                Core.Log.Warning("[Router] the game's route comparison was not found - a longer way round a police checkpoint may lose to the one through it.");
+                return false;
+            }
+
+            private static MethodBase TargetMethod() => Find();
+
+            private static void Postfix(PathGroup __0, ref float __result)
+            {
+                PathGroup x = __0;
+                if (Answers.Count == 0 || x == null || x.entryToExitPath == null) return;
+                IntPtr leg = x.entryToExitPath.Pointer;
+                foreach (var a in Answers)
+                    if (a.path.Pointer == leg) { __result += a.closed * ClosedMetres; return; }
+            }
+        }
+
+        /// <summary>The closed connections plus those that pass a place this drive could not get through.</summary>
+        private static HashSet<long> WithShut(RoadGraph g, HashSet<long> closed, List<Vector3> shut)
+        {
+            var all = new HashSet<long>(closed);
+            foreach (Vector3 at in shut)
+            {
+                var b = new Bounds(at, new Vector3(ShutReach * 2f, 20f, ShutReach * 2f));
+                for (int u = 0; u < g.To.Length; u++)
+                    for (int k = 0; g.To[u] != null && k < g.To[u].Length; k++)
+                        if (Crosses(b, g.Pos[u], g.Pos[g.To[u][k]])) all.Add(Key(u, k));
+            }
+            return all;
         }
 
         /// <summary>The road graph the seeker searches, read into managed arrays once per graph.</summary>
@@ -262,41 +334,72 @@ namespace Yesla.Driving
         private static long Key(int u, int k) => ((long)u << 16) | (uint)k;
 
         /// <summary>
-        /// Road connections that pass an active police checkpoint's barrier. Read from the scene at most every
+        /// The barriers of the active police checkpoints, read from the scene at most every
         /// <see cref="CheckpointRefreshSeconds"/>; one route search asks up to nine times in a row.
         /// </summary>
-        private static HashSet<long> ClosedEdges(RoadGraph g)
+        private static List<(IntPtr checkpoint, Bounds at)> Barriers()
         {
-            if (_closedFor == g && Time.time - _closedAt < CheckpointRefreshSeconds) return _closed;
-            _closedFor = g;
-            _closedAt = Time.time;
-            var barriers = new List<Bounds>();
+            if (Time.time - _barriersAt < CheckpointRefreshSeconds) return _barriers;
+            _barriersAt = Time.time;
+            var barriers = new List<(IntPtr checkpoint, Bounds at)>();
             var names = new List<string>();
-            foreach (RoadCheckpoint cp in UnityEngine.Object.FindObjectsOfType<RoadCheckpoint>())
+            foreach (RoadCheckpoint cp in LaneWatch.Checkpoints())
             {
-                if (cp == null || cp.ActivationState != RoadCheckpoint.ECheckpointState.Enabled) continue;
+                if (cp == null) continue;
+                bool on = cp.ActivationState == RoadCheckpoint.ECheckpointState.Enabled;
+                // Its cones and bollards come and go with it; the map keeps what it measured once.
+                if (on ? Active.Add(cp.Pointer) : Active.Remove(cp.Pointer)) GroundMap.Forget(cp.transform.position, 25f);
+                if (!on) continue;
                 int before = barriers.Count;
                 foreach (var ob in new[] { cp.VehicleObstacle1, cp.VehicleObstacle2 })
                 {
                     if (ob == null || ob.col == null) continue;
                     Bounds b = ob.col.bounds;
                     b.Expand(new Vector3(CheckpointReach * 2f, 40f, CheckpointReach * 2f));
-                    barriers.Add(b);
+                    barriers.Add((cp.Pointer, b));
                 }
                 if (barriers.Count > before) names.Add(cp.name + " " + cp.transform.position.ToString("F0"));
             }
+            _barriers = barriers;
+            string log = names.Count + " active police checkpoints" + (names.Count > 0 ? ": " + string.Join(", ", names) : "");
+            if (log != _closedLog) { _closedLog = log; Core.Log.Msg("[Router] " + log + "."); }
+            return _barriers;
+        }
+
+        /// <summary>
+        /// Adds the active checkpoints on a way, from where the car is on, to <paramref name="known"/>. True when one of
+        /// them was not in there: it closed after the way was chosen.
+        /// </summary>
+        internal static bool NewCheckpoint(List<Vector3> way, Vector3 car, HashSet<IntPtr> known)
+        {
+            var barriers = Barriers();
+            if (barriers.Count == 0) return false;
+            int from = 0;
+            for (int i = 1; i < way.Count; i++)
+                if ((way[i] - car).sqrMagnitude < (way[from] - car).sqrMagnitude) from = i;
+            bool any = false;
+            for (int i = from + 1; i < way.Count; i++)
+                foreach (var b in barriers)
+                    if (!known.Contains(b.checkpoint) && Crosses(b.at, way[i - 1], way[i])) any |= known.Add(b.checkpoint);
+            return any;
+        }
+
+        /// <summary>Road connections that pass an active police checkpoint's barrier.</summary>
+        private static HashSet<long> ClosedEdges(RoadGraph g)
+        {
+            var barriers = Barriers();
+            if (_closedFor == g && _closedOf == barriers) return _closed;
+            _closedFor = g;
+            _closedOf = barriers;
             var closed = new HashSet<long>();
             for (int u = 0; u < g.To.Length; u++)
             {
                 int[] outs = g.To[u];
                 for (int k = 0; outs != null && k < outs.Length; k++)
-                    foreach (Bounds b in barriers)
-                        if (Crosses(b, g.Pos[u], g.Pos[outs[k]])) { closed.Add(Key(u, k)); break; }
+                    foreach (var b in barriers)
+                        if (Crosses(b.at, g.Pos[u], g.Pos[outs[k]])) { closed.Add(Key(u, k)); break; }
             }
             _closed = closed;
-            string log = names.Count + " active police checkpoints, " + closed.Count + " road connections through them"
-                       + (names.Count > 0 ? ": " + string.Join(", ", names) : "");
-            if (log != _closedLog) { _closedLog = log; Core.Log.Msg("[Router] " + log + "."); }
             return _closed;
         }
 
@@ -322,10 +425,14 @@ namespace Yesla.Driving
         internal static void Reset()
         {
             _graph = null;
+            Answers.Clear();
             _disabled = false;
             _closed = new HashSet<long>();
             _closedFor = null;
-            _closedAt = -100f;
+            _closedOf = null;
+            _barriers = new List<(IntPtr, Bounds)>();
+            _barriersAt = -100f;
+            Active.Clear();
             _closedLog = string.Empty;
         }
     }

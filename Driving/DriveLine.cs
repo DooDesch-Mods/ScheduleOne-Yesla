@@ -44,7 +44,7 @@ namespace Yesla.Driving
         private readonly CarShape _car;
         private readonly List<Vector3> _base = new List<Vector3>();
         private readonly Vector3[] _right;
-        private readonly float[] _roomL, _roomR, _lo, _hi, _aim, _off, _zone;
+        private readonly float[] _roomL, _roomR, _postL, _postR, _lo, _hi, _aim, _off, _zone;
         private readonly bool[] _tight;
         private int _measured;
         private DriveProfile _profile;
@@ -70,7 +70,7 @@ namespace Yesla.Driving
             Resample(Round(route), _base);
             int n = _base.Count;
             _right = new Vector3[n];
-            _roomL = new float[n]; _roomR = new float[n]; _lo = new float[n]; _hi = new float[n];
+            _roomL = new float[n]; _roomR = new float[n]; _postL = new float[n]; _postR = new float[n]; _lo = new float[n]; _hi = new float[n];
             _aim = new float[n]; _off = new float[n]; _zone = new float[n]; _tight = new bool[n];
             P = new Pose[n]; S = new float[n]; K = new float[n]; Y = new float[n]; Limit = new float[n]; V = new float[n];
             for (int i = 0; i < n; i++)
@@ -222,25 +222,36 @@ namespace Yesla.Driving
             GroundMap.Spot g = GroundMap.At(p.x, p.z, y);
             if (g.Hole || Mathf.Abs(g.Height - y) > 1.5f) g = GroundMap.At(p.x, p.z, p.y);
             Y[i] = g.Hole ? p.y : g.Height;
-            _roomR[i] = Room(p, _right[i], Y[i]);
-            _roomL[i] = Room(p, -_right[i], Y[i]);
+            _roomR[i] = Room(p, _right[i], Y[i], out _postR[i]);
+            _roomL[i] = Room(p, -_right[i], Y[i], out _postL[i]);
             _zone[i] = VehicleAgent.UnmarkedSpeed;
             foreach (var (box, kmh) in _zones) if (box.Contains(p + Vector3.up * 0.3f)) { _zone[i] = kmh; break; }
             Bound(i);
         }
 
-        private static float Room(Vector3 p, Vector3 dir, float y)
+        /// <summary>
+        /// Metres of road to one side, up to the kerb or something solid. <paramref name="post"/> is how far the next solid
+        /// thing is, on the pavement too: the car's nose may hang over a kerb, not into a lamp post.
+        /// </summary>
+        private static float Room(Vector3 p, Vector3 dir, float y, out float post)
         {
-            float was = y;
+            float was = y, room = Reach;
+            post = Reach;
             // A dropped kerb has no step; there the pavement itself is the edge. A way that runs on pavement keeps its room.
             bool walk = GroundMap.At(p.x, p.z, y).Walk;
             for (float r = GroundMap.Cell; r <= Reach; r += GroundMap.Cell)
             {
                 GroundMap.Spot c = GroundMap.At(p.x + dir.x * r, p.z + dir.z * r, was);
-                if (c.Solid || c.Hole || (c.Walk && !walk) || MathF.Abs(c.Height - was) > GroundMap.KerbStep) return r - GroundMap.Cell * 0.5f;
+                bool solid = c.Solid;
+                // A lamp post or a bollard fits between two measured metres.
+                for (float along = -Step * 0.5f; along <= Step * 0.5f && !solid; along += GroundMap.Cell)
+                    solid = GroundMap.At(p.x + dir.x * r + dir.z * along, p.z + dir.z * r - dir.x * along, was).Solid;
+                if (room == Reach && (solid || c.Hole || (c.Walk && !walk) || MathF.Abs(c.Height - was) > GroundMap.KerbStep)) room = r - GroundMap.Cell * 0.5f;
+                if (solid) { post = r - GroundMap.Cell; return MathF.Min(room, post); }
+                if (c.Hole) return room;
                 was = c.Height;
             }
-            return Reach;
+            return room;
         }
 
         private void Bound(int i)
@@ -311,21 +322,22 @@ namespace Yesla.Driving
         }
 
         /// <summary>
-        /// The outer front wheel runs wider than the rear axle in a bend. Where it would leave the road, the rear axle's
-        /// room shrinks by as much. True when anything had to shrink.
+        /// The outer front wheel runs wider than the rear axle in a bend, and the corner of the nose wider still. Where the
+        /// wheel would leave the road or the nose would touch something, the rear axle's room shrinks by as much. True when
+        /// anything had to shrink.
         /// </summary>
         private bool Corners(int from, int to)
         {
             Poses(from, to);
             bool changed = false;
-            int ahead = Mathf.RoundToInt(_car.Wheelbase / Step);
+            int ahead = Mathf.RoundToInt(_car.Wheelbase / Step), nose = Mathf.RoundToInt(_car.Front / Step);
             for (int i = from; i < to; i++)
             {
-                if (MathF.Abs(K[i]) < 0.03f) continue;
+                if (MathF.Abs(K[i]) < 0.005f) continue;
                 int side = K[i] > 0f ? -1 : 1, j = Math.Min(_measured - 1, i + ahead);
-                Vector3 wheel = P[i].Point(_car.Wheelbase, side * _car.HalfWidth, 0f);
-                float across = ((wheel.x - _base[j].x) * _right[j].x + (wheel.z - _base[j].z) * _right[j].z) * side;
-                float over = across - ((side > 0 ? _roomR[j] : _roomL[j]) - 0.1f);
+                float over = Across(P[i], _car.Wheelbase, side, j) - ((side > 0 ? _roomR[j] : _roomL[j]) - 0.1f);
+                j = Math.Min(_measured - 1, i + nose);
+                over = MathF.Max(over, Across(P[i], _car.Front, side, j) - ((side > 0 ? _postR[j] : _postL[j]) - _profile.KerbGap));
                 if (over < 0.05f) continue;
                 changed = true;
                 for (int m = Math.Max(from, i - 1); m <= Math.Min(to - 1, i + 1); m++)
@@ -335,6 +347,13 @@ namespace Yesla.Driving
                 }
             }
             return changed;
+        }
+
+        /// <summary>How far out to that side of the route's point <paramref name="j"/> a point on the car's flank is.</summary>
+        private float Across(Pose car, float forward, int side, int j)
+        {
+            Vector3 at = car.Point(forward, side * _car.HalfWidth, 0f);
+            return ((at.x - _base[j].x) * _right[j].x + (at.z - _base[j].z) * _right[j].z) * side;
         }
 
         private void Poses(int from, int to)

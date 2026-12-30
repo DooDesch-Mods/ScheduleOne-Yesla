@@ -96,7 +96,7 @@ namespace Yesla.Visual
             internal double Ms;
             internal float X0, Z0;
             internal int N;
-            internal float[] Field;
+            internal float[] Field, Height;
 
             /// <summary>Whether the asphalt covers this point; false outside the stretch.</summary>
             internal bool OnRoad(float x, float z)
@@ -104,6 +104,11 @@ namespace Yesla.Visual
                 int i = (int)((x - X0) / Cell), j = (int)((z - Z0) / Cell);
                 return i >= 0 && j >= 0 && i < N && j < N && Field[j * N + i] < -0.5f;
             }
+
+            internal bool Covers(P3 min, P3 max) => min.X >= X0 && min.Z >= Z0 && max.X < X0 + (N - 1) * Cell && max.Z < Z0 + (N - 1) * Cell;
+
+            /// <summary>How far this point is above the asphalt; only where <see cref="OnRoad"/>.</summary>
+            internal float Above(P3 p) => p.Y - Height[(int)((p.Z - Z0) / Cell) * N + (int)((p.X - X0) / Cell)];
         }
 
         /// <summary>Reads the lanes and crossings around <paramref name="centre"/> and starts working out the ground. Null when the game has no roads yet.</summary>
@@ -208,7 +213,7 @@ namespace Yesla.Visual
                     // A touch longer than the piece, so the joints of a bend show no gaps.
                     _g.Kerb.Quad(a - d * 0.03f, b + d * 0.03f, new P3(d.Z, 0f, -d.X), 0f, KerbWidth);
                 });
-                _g.Field = back; _g.N = _n; _g.X0 = _x0; _g.Z0 = _z0;
+                _g.Field = back; _g.Height = _y; _g.N = _n; _g.X0 = _x0; _g.Z0 = _z0;
             }
 
             /// <summary>Lowers the field to the distance from a segment, less <paramref name="half"/>, and notes the height there.</summary>

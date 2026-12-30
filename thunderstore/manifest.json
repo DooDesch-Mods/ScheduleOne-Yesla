@@ -4,9 +4,9 @@
   "website_url": "https://github.com/DooDesch-Mods/ScheduleOne-Yesla",
   "description": "Buy the Yesla Model 3 electric sedan at the dealership, send it a destination from your phone and let Yesla Assisted Driving take you there.",
   "dependencies": [
-    "LavaGang-MelonLoader-0.7.3",
-    "ifBars-S1API_Forked-3.2.5",
-    "DooDesch-Chassis-1.15.3"
+    "LavaGang-MelonLoader-0.7.5",
+    "ifBars-S1API_Forked-3.3.0",
+    "DooDesch-Chassis-1.16.2"
   ],
   "contributors": [
     "DooDesch"

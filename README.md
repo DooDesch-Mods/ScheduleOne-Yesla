@@ -8,7 +8,7 @@
 
 ![Version](https://img.shields.io/badge/version-1.3.0-blue)
 ![Game](https://img.shields.io/badge/game-Schedule%20I-purple)
-![MelonLoader](https://img.shields.io/badge/MelonLoader-0.7.3+-green)
+![MelonLoader](https://img.shields.io/badge/MelonLoader-0.7.5+-green)
 ![Status](https://img.shields.io/badge/status-beta-yellow)
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de) [![Polyfill](https://polyfill.doomods.com/badge/yesla.svg)](https://polyfill.doomods.com/mod/yesla)
 
@@ -88,9 +88,7 @@ the owner, and a client's own car drives on the client.
 
 ## Known issues
 
-- Mad Max can scrape a lamp post when it pulls out of a tight spot.
-- The car sometimes brakes hard.
-- Co-op is not tested with version 1.3.0.
+- The car still brakes hard when somebody steps right in front of it.
 
 ## Uninstalling
 
@@ -112,12 +110,12 @@ code. Sell or leave the car before you remove the mod.
 
 ## Requirements
 
-- [MelonLoader](https://melonwiki.xyz/) 0.7.3 or newer
-- [S1API](https://thunderstore.io/c/schedule-i/p/ifBars/S1API_Forked/) 3.2.5 or newer
-- [Chassis](https://www.nexusmods.com/schedule1/mods/2918) 1.15.3 or newer
+- [MelonLoader](https://melonwiki.xyz/) 0.7.5 or newer
+- [S1API](https://thunderstore.io/c/schedule-i/p/ifBars/S1API_Forked/) 3.3.0 or newer
+- [Chassis](https://www.nexusmods.com/schedule1/mods/2918) 1.16.2 or newer
 - [Sideload](https://www.nexusmods.com/schedule1/mods/2360) 1.38.5 or newer for the phone app
   (optional - without it everything but the app works)
-- On game 0.4.8: [Polyfill](https://www.nexusmods.com/schedule1/mods/2452) 0.16.0 or newer, which repairs S1API 3.2.5 there
+- Schedule I 0.4.9
 
 ## Use as a dependency
 

@@ -4,10 +4,10 @@ using System.Collections.Generic;
 namespace Yesla.Driving
 {
     /// <summary>
-    /// The pedestrian crossings of the map. Vanilla has no crossing logic: each one is a flat painted mesh named
-    /// "PedestrianCrossing" (a LODGroup with one MeshRenderer) placed in the scene. The scene is statically batched,
-    /// so the mesh filter holds the combined mesh of many objects; each rectangle comes from the transform's axes
-    /// instead, sized to fit the renderer's world bounds.
+    /// The pedestrian crossings of the map. Vanilla has no crossing logic: each one is an object named
+    /// "PedestrianCrossing" (a LODGroup) placed in the scene. In game 0.4.9 a decal paints it, and the flat "Quad" that
+    /// could draw it is switched off. The quad still lies where the paint is, one unit wide and long before scaling, so
+    /// each rectangle comes from its transform; a renderer that is switched off has no bounds to read.
     /// </summary>
     internal static class Crosswalks
     {
@@ -51,10 +51,8 @@ namespace Yesla.Driving
                 foreach (LODGroup g in groups)
                 {
                     if (g == null || !g.name.StartsWith(Prefix, StringComparison.Ordinal)) continue;
-                    Renderer r = g.GetComponentInChildren<Renderer>();
-                    if (r == null) { skipped++; continue; }
-                    Bounds b = r.bounds;
-                    Transform t = r.transform;
+                    Transform t = g.transform.Find("Quad");
+                    if (t == null) { skipped++; continue; }
                     Vector3 x = Flat(t.TransformVector(Vector3.right));
                     Vector3 y = Flat(t.TransformVector(Vector3.up));
                     Vector3 z = Flat(t.TransformVector(Vector3.forward));
@@ -64,17 +62,14 @@ namespace Yesla.Driving
                     else if (y.sqrMagnitude <= z.sqrMagnitude) { p = x; q = z; }
                     else { p = x; q = y; }
                     if (p.sqrMagnitude < q.sqrMagnitude) { Vector3 s = p; p = q; q = s; }
-                    // The rectangle k*p by k*q, turned as it is, has exactly the renderer's world bounds.
-                    float span = Mathf.Abs(p.x) + Mathf.Abs(q.x) + Mathf.Abs(p.z) + Mathf.Abs(q.z);
-                    if (q.sqrMagnitude < 1e-4f || span < 1e-4f) { skipped++; continue; }
-                    float k = (b.size.x + b.size.z) / span * 0.5f;
+                    if (q.sqrMagnitude < 1e-4f) { skipped++; continue; }
                     Found.Add(new Walk
                     {
-                        Centre = b.center,
+                        Centre = t.position,
                         Across = p.normalized,
                         Along = q.normalized,
-                        HalfAcross = p.magnitude * k,
-                        HalfAlong = q.magnitude * k,
+                        HalfAcross = p.magnitude * 0.5f,
+                        HalfAlong = q.magnitude * 0.5f,
                     });
                     if (_sentinel == null) _sentinel = g.transform;
                 }
@@ -85,10 +80,10 @@ namespace Yesla.Driving
                 Found.Clear();
                 return;
             }
-            if (Found.Count == 0) Core.Log.Warning("[Crosswalks] no pedestrian crossings found (" + skipped + " without a renderer); looking again in " + RescanEmptyAfter + " s.");
+            if (Found.Count == 0) Core.Log.Warning("[Crosswalks] no pedestrian crossings found (" + skipped + " could not be read); looking again in " + RescanEmptyAfter + " s.");
             else Core.Log.Msg("[Crosswalks] " + Found.Count + " pedestrian crossing(s), first at " + Found[0].Centre.ToString("F1") + ", "
                               + (Found[0].HalfAcross * 2f).ToString("F1") + " x " + (Found[0].HalfAlong * 2f).ToString("F1") + " m"
-                              + ", across " + Found[0].Across.ToString("F2") + (skipped > 0 ? ", " + skipped + " without a renderer" : "") + ".");
+                              + ", across " + Found[0].Across.ToString("F2") + (skipped > 0 ? ", " + skipped + " could not be read" : "") + ".");
         }
 
         /// <summary>

@@ -17,9 +17,6 @@
        released version and cannot drift out of it. MUST come after the Workspace Remove so CI keeps the file. -->
   <Import Project="$(MSBuildThisFileDirectory)../Workspace/build/ModVersion.props" Condition="Exists('$(MSBuildThisFileDirectory)../Workspace/build/ModVersion.props')" />
   <Import Project="$(MSBuildThisFileDirectory)Workspace/build/ModVersion.props" Condition="Exists('$(MSBuildThisFileDirectory)Workspace/build/ModVersion.props')" />
-  <!-- Linked GameCompat source: one DLL for game 0.4.7 and 0.4.8. MUST come after the Workspace Remove. -->
-  <Import Project="$(MSBuildThisFileDirectory)../Workspace/build/GameCompat.props" Condition="Exists('$(MSBuildThisFileDirectory)../Workspace/build/GameCompat.props')" />
-  <Import Project="$(MSBuildThisFileDirectory)Workspace/build/GameCompat.props" Condition="Exists('$(MSBuildThisFileDirectory)Workspace/build/GameCompat.props')" />
   <!-- Where a build is allowed to install: the test copy by default, and never a real game installation
        without saying so out loud. See Workspace/build/Deploy.props. -->
   <Import Project="$(MSBuildThisFileDirectory)../Workspace/build/Deploy.props" Condition="Exists('$(MSBuildThisFileDirectory)../Workspace/build/Deploy.props')" />
@@ -51,7 +48,11 @@
     <!-- Suppress MSB3277/MSB3245 noise from il2cpp interop transitive refs -->
     <NoWarn>$(NoWarn);MSB3277;MSB3245</NoWarn>
 
+    <!-- Game 0.4.9 only: the references are the 0.4.9f5 set, and MelonLoader older than 0.7.5 gets a warning. -->
+    <WorkspaceLibPath Condition="'$(WorkspaceLibPath)' == '' And Exists('$(MSBuildThisFileDirectory)../Workspace/lib-0.4.9f5')">$(MSBuildThisFileDirectory)../Workspace/lib-0.4.9f5</WorkspaceLibPath>
+    <!-- The public ScheduleOne-Stash has one lib folder, filled from the installed game. -->
     <WorkspaceLibPath Condition="'$(WorkspaceLibPath)' == ''">$(MSBuildThisFileDirectory)../Workspace/lib</WorkspaceLibPath>
+    <MelonLoaderMinimum>0.7.5</MelonLoaderMinimum>
     <!-- The test copy, never the real install. A build that lands in the Steam directory replaces the DLL a
          player is running, and there is no copy of what it replaced. Pass -p:ModsDirectory=... for a real
          beta test, deliberately. -->
@@ -125,6 +126,11 @@
       <HintPath>$(GameManagedPath)/UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- TerrainCollider: the self-driving car's body ignores the terrain. -->
+    <Reference Include="UnityEngine.TerrainPhysicsModule">
+      <HintPath>$(GameManagedPath)/UnityEngine.TerrainPhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.PhysicsModule">
       <HintPath>$(GameManagedPath)/UnityEngine.PhysicsModule.dll</HintPath>
       <Private>false</Private>
@@ -180,10 +186,8 @@
       <HintPath>$(GameManagedPath)/UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <!-- Only the 0.4.8 reference set ships Unity.Localization. Its LocalizedString appears in overloads of game methods
-         the code calls (InteractableObject.SetMessage), so the compiler needs the assembly to resolve them. The 0.4.7
-         set has no such file and the reference drops out. -->
-    <Reference Include="Unity.Localization" Condition="Exists('$(GameManagedPath)/Unity.Localization.dll')">
+    <!-- The car's name is an entry in the game's string table, and LocalizedString appears in overloads of game methods. -->
+    <Reference Include="Unity.Localization">
       <HintPath>$(GameManagedPath)/Unity.Localization.dll</HintPath>
       <Private>false</Private>
     </Reference>
@@ -226,7 +230,7 @@
        reflection and turns every call into a no-op when Sideload is not installed. -->
   <PropertyGroup>
     <SideloadShimPath Condition="Exists('$(MSBuildThisFileDirectory)../Sideload/Sideload.Api/Sideload.cs')">$(MSBuildThisFileDirectory)../Sideload/Sideload.Api/Sideload.cs</SideloadShimPath>
-    <SideloadShimPath Condition="'$(SideloadShimPath)' == '' And Exists('$(WorkspaceLibPath)/sideload-api/Sideload.cs')">$(WorkspaceLibPath)/sideload-api/Sideload.cs</SideloadShimPath>
+    <SideloadShimPath Condition="'$(SideloadShimPath)' == '' And Exists('$(WorkspaceLibPath)/../lib/sideload-api/Sideload.cs')">$(WorkspaceLibPath)/../lib/sideload-api/Sideload.cs</SideloadShimPath>
   </PropertyGroup>
   <ItemGroup>
     <Compile Condition="'$(SideloadShimPath)' != ''" Include="$(SideloadShimPath)" Link="Sideload.Api.cs" />

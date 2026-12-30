@@ -15,6 +15,10 @@ namespace Yesla.Driving
         private const float RouteSeconds = 12f, BuildAhead = 110f;
         private const double BuildMs = 3.0, ThinkMs = 6.0, SideMs = 3.0;
         private const float HardBrake = 7f;
+        /// <summary>A light that would need more than this to stop for, in m/s², is driven through.</summary>
+        private const float LateBrake = 3.4f;
+        /// <summary>Below this a stop is eased off, in m/s.</summary>
+        private const float EaseFrom = 1.2f;
         private const float LightGap = 1f, WalkGap = 0.8f, PersonGap = 2.5f, CrossGap = 2f, BarrierGap = 1.5f;
         private const float PassKmh = 25f, PassRoom = 0.6f;
         /// <summary>No going round something this close before a red light: the queue is waiting for the light.</summary>
@@ -61,6 +65,8 @@ namespace Yesla.Driving
         private float _nextLook, _blockedFor, _nextPass, _honkAt;
         private IntPtr _blockedBy;
         private readonly Dictionary<DriveLine.StopLine, bool> _runs = new Dictionary<DriveLine.StopLine, bool>();
+        /// <summary>The lights ahead that were green when last looked at.</summary>
+        private readonly HashSet<DriveLine.StopLine> _green = new HashSet<DriveLine.StopLine>();
         private readonly Dictionary<int, float> _walkWait = new Dictionary<int, float>();
 
         private float _policeStop = -1f, _policeFree, _nextPolice;
@@ -202,6 +208,35 @@ namespace Yesla.Driving
         }
 
         private bool _noRoute;
+
+        /// <summary>Places on the road this drive could not get past; <see cref="RoadRouter"/> looks for a way that avoids them.</summary>
+        internal readonly List<Vector3> Shut = new List<Vector3>();
+        private const int MaxDetours = 3;
+        private float _blockedAt;
+
+        /// <summary>Checkpoints on the way that no route went round; for any other one the car looks for a new route.</summary>
+        private readonly HashSet<IntPtr> _checkpoints = new HashSet<IntPtr>();
+        private float _nextCheckpoint;
+
+        /// <summary>Gives up on the road at <paramref name="at"/> and asks for another one. False when that was tried often enough.</summary>
+        private bool Detour(Pose at, string why)
+        {
+            if (Shut.Count >= MaxDetours || _pullOver) return false;
+            var here = new Vector3(at.X, _car.transform.position.y, at.Z);
+            Shut.Add(here);
+            Core.Log.Msg("[Driver] " + why + " at " + here.ToString("F0") + " - looking for another road (" + Shut.Count + ").");
+            _stuck = _passTries = 0;
+            _purpose = Purpose.None;
+            _plan = null;
+            _next = null;
+            _tracks.Clear();
+            _track = null;
+            Line = null;
+            _phase = Phase.Route;
+            AskRoute();
+            return true;
+        }
+
         /// <summary>Ways searched round the thing that blocks the road now, and how often it was honked at.</summary>
         private int _passTries, _honks;
         private const int MaxPassTries = 4;
@@ -212,7 +247,7 @@ namespace Yesla.Driving
             _asking = false;
             if (_car == null) return;
             StopAgent();
-            CarControl.Release(_car);
+            _control?.Release(_car);
         }
 
         private void StopAgent()
@@ -345,6 +380,7 @@ namespace Yesla.Driving
             _car.overrideControls = true;
             _car.OverrideMaxSteerAngle(CarShape.Lock);
             var line = new DriveLine(route, _shape, _profile, _toKerb);
+            RoadRouter.NewCheckpoint(line.Points, _car.transform.position, _checkpoints);
             Core.Log.Msg("[Driver] route of " + route.Count + " points, " + line.FullLength.ToString("F0") + " m, " + line.Lights.Count + " traffic light(s), " + line.Walks.Count + " crossing(s).");
             return line;
         }
@@ -358,6 +394,7 @@ namespace Yesla.Driving
             _parkPlans = 0;
             _passUntil = -1f;
             _runs.Clear();
+            _green.Clear();
             _walkWait.Clear();
             _hasHazard = false;
         }
@@ -387,11 +424,11 @@ namespace Yesla.Driving
             var goals = new List<ManeuverPlan.Goal>();
             float from = MathF.Max(0f, s), side = MathF.Abs(beside);
             for (float d = 3f + side; d < 30f && from + d < Line.Length - 0.5f; d += 2.5f)
-                goals.Add(new ManeuverPlan.Goal { Pose = Line.PoseAt(from + d), Extra = -d / 6f + 5f, Tag = from + d });
+                goals.Add(new ManeuverPlan.Goal { Pose = Line.PoseAt(from + d), Y = Line.Value(Line.Y, from + d), Extra = -d / 6f + 5f, Tag = from + d });
             if (goals.Count == 0)
             {
                 if (room < 4f) { _s = s; SetPhase(Phase.Road, "at the end of the way"); return; }
-                goals.Add(new ManeuverPlan.Goal { Pose = Line.PoseAt(Line.Length - 0.3f), Tag = Line.Length - 0.3f });
+                goals.Add(new ManeuverPlan.Goal { Pose = Line.PoseAt(Line.Length - 0.3f), Y = Line.Value(Line.Y, Line.Length - 0.3f), Tag = Line.Length - 0.3f });
             }
             Plan(Purpose.Join, goals, 0.35f, why + ": the car stands " + beside.ToString("F1") + " m beside the line, turned " + (turned * Mathf.Rad2Deg).ToString("F0") + " deg");
         }
@@ -401,20 +438,16 @@ namespace Yesla.Driving
             _purpose = purpose;
             // The second time round a thing that blocks the road the pavement is as good as the road.
             bool wide = purpose == Purpose.Pass && _passTries > 0;
-            _plan = new ManeuverPlan(_shape, _pose, Ground(), goals, Blocks(personRoom), _profile, 60f, wide ? 30000 : 14000, wide ? 0.12f : 0.18f, wide ? 0.2f : 2f);
+            _plan = new ManeuverPlan(_shape, _pose, Ground(), goals, Blocks(_pose, personRoom), _profile, 60f, wide ? 30000 : 14000, wide ? 0.12f : 0.18f, wide ? 0.2f : 2f);
             SetPhase(Phase.Think, why);
         }
 
-        private float Ground()
-        {
-            Vector3 p = _car.transform.position;
-            GroundMap.Spot g = GroundMap.At(_pose.X, _pose.Z, p.y - 0.4f);
-            return g.Hole || g.Solid ? p.y - 0.4f : g.Height;
-        }
+        /// <summary>The mean height under the wheels; on a ramp the front ones can stand half a metre above the rear ones.</summary>
+        private float Ground() => GroundMap.Wheels(_shape, _pose, _car.transform.position.y - 0.4f, null, new float[4], out _, out _);
 
-        private List<Block> Blocks(float personRoom)
+        private List<Block> Blocks(Pose start, float personRoom)
         {
-            List<Block> blocks = _watch.Blocks(45f, personRoom);
+            List<Block> blocks = _watch.Blocks(start, 45f, personRoom);
             for (int i = _unknown.Count - 1; i >= 0; i--)
                 if (Time.time > _unknown[i].until) _unknown.RemoveAt(i);
                 else blocks.Add(_unknown[i].block);
@@ -441,6 +474,7 @@ namespace Yesla.Driving
             {
                 case Purpose.Join:
                     _stuck++;
+                    if (_stuck > 2 && Detour(Line.PoseAt(MathF.Min(12f, Line.Length)), "no way onto the road")) return;
                     if (_stuck > MaxStuck) { Finish(DriveEnd.Stuck, "boxed in"); return; }
                     // Somebody may be standing in the only way out; what is fixed was measured again by then.
                     GroundMap.Forget(_car.transform.position, 8f);
@@ -448,7 +482,8 @@ namespace Yesla.Driving
                     SetPhase(Phase.Build, "looking again in 2 s");
                     break;
                 case Purpose.Pass:
-                    if (++_passTries >= MaxPassTries) { Finish(DriveEnd.Stuck, "boxed in"); return; }
+                    if (++_passTries >= MaxPassTries && Detour(Line.PoseAt(_blockedAt), "no way past it")) return;
+                    if (_passTries >= MaxPassTries) { Finish(DriveEnd.Stuck, "boxed in"); return; }
                     _nextPass = Time.time + 3f;
                     _purpose = Purpose.None;
                     SetPhase(Phase.Road, "waiting behind it");
@@ -524,6 +559,21 @@ namespace Yesla.Driving
             Say(_purpose == Purpose.Park ? "parking" : _purpose == Purpose.Pass ? "going round" : _purpose == Purpose.Join ? "pulling out" : "pulling over");
             Look(_track, _trackS, v, 12f, dt);
             if (_hasHazard) accel = MathF.Min(accel, For(_hazard, _trackS, v));
+            // A way that runs along the road can reach a stop line before the car is back on its line.
+            if (_track.Dir > 0f && Line != null)
+            {
+                float at = Line.Project(_pose, _s, 5f, 40f, out float beside, out float turned);
+                string why = null;
+                // A car that stands across reaches less far ahead, with a front corner. It is not past the line yet where a
+                // straight one would be, but its nose swings forward as it comes round, so it stops for the full length.
+                float ahead = _shape.Front * MathF.Cos(turned) + _shape.HalfWidth * MathF.Abs(MathF.Sin(turned));
+                if (MathF.Abs(beside) < 4f && MathF.Abs(turned) < 1.5f) accel = MathF.Min(accel, Lights(at, v, ref why, MathF.Max(0f, _shape.Front - ahead)));
+                if (why != null)
+                {
+                    Say(why);
+                    if (_parkingSince >= 0f && MathF.Abs(v) < 0.1f) _parkingSince += dt;
+                }
+            }
             if (_police)
             {
                 accel = MathF.Min(accel, -2.5f);
@@ -531,7 +581,14 @@ namespace Yesla.Driving
                 // The time an officer takes is not time spent on parking.
                 if (_parkingSince >= 0f) _parkingSince += dt;
             }
-            if (_hasHazard && _blockedFor > 5f && MathF.Abs(_v) < 0.1f) { Again(_hazard.What + " does not move"); return; }
+            if (_hasHazard && _blockedFor > 5f && MathF.Abs(_v) < 0.1f)
+            {
+                // The car stops further from a barrier than a plan keeps from it: the next one has to know.
+                if (_hazard.Kind == HazardKind.Barrier)
+                    _unknown.Add((new Block(_hazard.Centre, _hazard.Forward, _hazard.HalfLong + BarrierGap - 0.2f, _hazard.HalfWide + BarrierGap - 0.2f), Time.time + 25f));
+                Again(_hazard.What + " does not move");
+                return;
+            }
             if (_purpose == Purpose.Park && Time.time - _parkingSince > _profile.ParkSeconds && _track.End - _trackS > 1.5f && _tracks.Count > 0)
             {
                 Simpler("parking takes longer than " + _profile.ParkSeconds.ToString("F0") + " s");
@@ -597,7 +654,7 @@ namespace Yesla.Driving
                 Line.RoomAt(at, out _, out float room);
                 Pose p = Line.PoseAt(at);
                 Vector3 kerb = p.Point(0f, Mathf.Clamp(room - _shape.HalfWidth - _profile.KerbGap, 0f, 2f), 0f);
-                goals.Add(new ManeuverPlan.Goal { Pose = new Pose(kerb.x, kerb.z, p.H), Extra = d * 0.2f, Tag = at });
+                goals.Add(new ManeuverPlan.Goal { Pose = new Pose(kerb.x, kerb.z, p.H), Y = Line.Value(Line.Y, at), Extra = d * 0.2f, Tag = at });
             }
             _parkingSince = Time.time;
             Plan(Purpose.Kerb, goals, 0.4f, why + " - to the side of the road instead");
@@ -621,8 +678,17 @@ namespace Yesla.Driving
                 Join("new destination");
                 if (_phase != Phase.Road) return;
             }
+            if (Time.time >= _nextCheckpoint && !_asking && _next == null && !_pullOver && !_parkAsked)
+            {
+                _nextCheckpoint = Time.time + 1f;
+                if (RoadRouter.NewCheckpoint(Line.Points, _car.transform.position, _checkpoints))
+                {
+                    Core.Log.Msg("[Driver] a police checkpoint closed the road ahead.");
+                    AskRoute();
+                }
+            }
             if (_pullOver && !_pulled) StartPullOver();
-            Line.Build(BuildMs, _s + BuildAhead);
+            Line.Build(BuildMs, _s + MathF.Max(BuildAhead, BrakeRoom() + 40f));
             _s = Line.Project(_pose, _s, 4f, 10f, out _beside, out _turned);
             float v = MathF.Max(0f, _v), left = Line.End - _s;
             if ((MathF.Abs(_beside) > LostBeside || MathF.Abs(_turned) > LostTurned) && left > 2f)
@@ -642,7 +708,7 @@ namespace Yesla.Driving
             float cap = Time.time < _capUntil || _s < _passUntil ? _capKmh / 3.6f : float.MaxValue;
             float accel = Follow(Line, _s, v, cap, _profile.BrakeDecel);
             string why = Line.Value(Line.V, _s) < Line.Value(Line.Limit, _s) - 0.5f ? "slowing for the way ahead" : "cruising";
-            accel = Stricter(accel, Lights(v, dt, ref why), ref why, null);
+            accel = Stricter(accel, Lights(_s, v, ref why), ref why, null);
             accel = Stricter(accel, Walks(v, dt), ref why, "somebody on the crossing");
             accel = Stricter(accel, Police(v), ref why, "police");
             Look(Line, _s, v, MathF.Max(18f, v * v / (2f * _profile.BrakeDecel) + v * 1.5f + 12f), dt);
@@ -688,25 +754,45 @@ namespace Yesla.Driving
 
         private static string Name(Hazard h) => h.Kind == HazardKind.Crossing ? "cross traffic: " + h.What : h.Kind == HazardKind.Person ? "somebody in the way: " + h.What : "behind " + h.What;
 
-        /// <summary>The strictest traffic light line ahead.</summary>
-        private float Lights(float v, float dt, ref string why)
+        /// <summary>The strictest traffic light line ahead of the car at <paramref name="s"/> on its line, whose nose is
+        /// <paramref name="shorter"/> metres less far ahead than a straight car's.</summary>
+        private float Lights(float s, float v, ref string why, float shorter = 0f)
         {
             float best = float.MaxValue;
             foreach (DriveLine.StopLine l in Line.Lights)
             {
-                float d = Line.Driven(l.S) - _shape.Front - LightGap - _s;
-                if (d < -1.4f && d > -2.5f && v > 0.5f && l.Light != null && l.Light.activeInHierarchy && _runs.TryGetValue(l, out bool may) && !may)
+                float d = Line.Driven(l.S) - _shape.Front - LightGap - s;
+                // A car that was stopping and came to stand a little over the line waits there, it is not in the junction yet.
+                bool stopping = _runs.TryGetValue(l, out bool may) && !may;
+                if (d + shorter < (stopping ? -2.5f : -1.4f))
                 {
+                    if (!stopping || d + shorter < -4f || v < 0.5f || l.Light == null || !l.Light.activeInHierarchy) continue;
                     _runs[l] = true;
                     Core.Log.Warning("[Driver] over a red light's line at " + (v * 3.6f).ToString("F0") + " km/h.");
+                    continue;
                 }
-                if (d < -1.4f || d > 80f) continue;
-                if (l.Light == null || !l.Light.activeInHierarchy) { _runs.Remove(l); continue; }
-                if (_runs.TryGetValue(l, out bool runs) && runs && !_profile.RunsRed) continue;
+                if (d > 80f) continue;
+                if (l.Light == null || !l.Light.activeInHierarchy) { _runs.Remove(l); _green.Add(l); continue; }
+                bool seen = _runs.TryGetValue(l, out bool runs), changed = _green.Remove(l);
+                float need = v * v / (2f * MathF.Max(0.1f, d));
+                if (runs && !_profile.RunsRed)
+                {
+                    if (need > 1.5f) continue;
+                    // Something else slowed the car since, and now it can stop after all.
+                    _runs[l] = false;
+                }
+                // It changed right in front of the car: stopping would take a hard brake, so it goes on. Decided once,
+                // when it changes, or the car brakes hard first and lets go again closer to the line.
+                if (!seen)
+                {
+                    // Over the line already on green, it clears the junction.
+                    _runs[l] = runs = changed && d + shorter < -LightGap && v > 1f || v > 4f && need > MathF.Max(LateBrake, _profile.BrakeDecel);
+                    if (runs) { Core.Log.Msg("[Driver] the light changed " + d.ToString("F0") + " m ahead at " + (v * 3.6f).ToString("F0") + " km/h - too late to stop."); continue; }
+                }
                 if (_profile.RunsRed)
                 {
                     // Near enough to see: nobody about, go; else it counts like for everyone. Once past the line there is no going back.
-                    bool clear = d < 18f && (runs && d < 3f || !_watch.Busy(l.Centre + _pose.Forward * 8f, 20f));
+                    bool clear = runs && (d < 3f || need > _profile.BrakeDecel) || d < 18f && !_watch.Busy(l.Centre + _pose.Forward * 8f, 20f);
                     if (clear)
                     {
                         if (!runs) { _runs[l] = true; RedsRun++; Core.Log.Msg("[Driver] nobody at the junction - through the red light."); }
@@ -715,14 +801,7 @@ namespace Yesla.Driving
                     }
                     _runs[l] = false;
                 }
-                else if (d < 25f && !_runs.ContainsKey(l))
-                {
-                    // It turned amber right in front of the car: stopping would take a full brake, so it goes on.
-                    bool late = v * v / (2f * MathF.Max(0.1f, d)) > 4.5f;
-                    _runs[l] = late;
-                    if (late) { Core.Log.Msg("[Driver] the light changed " + d.ToString("F0") + " m ahead at " + (v * 3.6f).ToString("F0") + " km/h - too late to stop."); continue; }
-                }
-                float a = StopIn(d, 0f, v, "red light");
+                float a = StopIn(d, 0f, v, "red light", LightGap * 0.8f);
                 if (a < best) { best = a; why = "red light"; }
             }
             return best;
@@ -742,7 +821,7 @@ namespace Yesla.Driving
                 _walkWait.TryGetValue(i, out float waited);
                 if (v < 0.3f) _walkWait[i] = waited += dt;
                 if (waited > _profile.PersonWait) continue;
-                best = MathF.Min(best, StopIn(d, 0f, v, "somebody on the crossing"));
+                best = MathF.Min(best, StopIn(d, 0f, v, "somebody on the crossing", WalkGap * 0.6f));
             }
             return best;
         }
@@ -770,7 +849,7 @@ namespace Yesla.Driving
             if (now) _policeFree = 0f;
         }
 
-        private float Police(float v) => _police ? StopIn(_policeStop - _s, 0f, v, "police") : float.MaxValue;
+        private float Police(float v) => _police ? StopIn(_policeStop - _s, 0f, v, "police", 1f) : float.MaxValue;
 
         private void RoadEnds(float dt)
         {
@@ -841,12 +920,12 @@ namespace Yesla.Driving
                 float walk = Flat(t.Centre - Order.Target).magnitude;
                 goals.Add(new ManeuverPlan.Goal
                 {
-                    Pose = _shape.FromRoot(t.Centre, t.Heading), StraightIn = t.Reverse ? -1 : 1, Tag = t,
+                    Pose = _shape.FromRoot(t.Centre, t.Heading), Y = y, StraightIn = t.Reverse ? -1 : 1, Tag = t,
                     Extra = walk * 0.3f + (!t.Reverse && Config.Preferences.ParkDirection == "auto" ? 2.5f : 0f),
                 });
             }
             if (goals.Count == 0) { _plan = null; return false; }
-            _plan = new ManeuverPlan(_shape, from, y, goals, Blocks(0.4f), _profile, 60f);
+            _plan = new ManeuverPlan(_shape, from, y, goals, Blocks(from, 0.4f), _profile, 60f);
             return true;
         }
 
@@ -857,7 +936,8 @@ namespace Yesla.Driving
             if (Time.time >= _nextLook)
             {
                 _nextLook = Time.time + 0.1f;
-                _hasHazard = _watch.Look(track, s, v, far, out _hazard);
+                // People are seen coming as early as a gentle stop needs.
+                _hasHazard = _watch.Look(track, s, v, far, _phase == Phase.Move, v / (2f * _profile.BrakeDecel) + 0.6f, out _hazard);
             }
             if (!_hasHazard || MathF.Abs(_v) > 0.4f || _hazard.Speed > 0.5f || _hazard.From - s > 9f)
             {
@@ -874,7 +954,7 @@ namespace Yesla.Driving
         {
             _honkAt = Time.time;
             Core.Log.Msg("[Driver] horn " + why + ".");
-            ChassisApi.Honk(_car, flash: true);
+            ChassisApi.Honk(_car, flash: false);
         }
 
         /// <summary>The acceleration that keeps the right distance to a hazard.</summary>
@@ -893,7 +973,7 @@ namespace Yesla.Driving
             // manoeuvres can always stop.
             if (h.Kind == HazardKind.Crossing && _phase != Phase.Move && v > 2.5f && v * v / (2f * MathF.Max(0.1f, room)) > HardBrake) return float.MaxValue;
             // Part of the gap may go before a full brake is called for: standing a little close beats throwing people about.
-            float spare = h.Kind == HazardKind.Person ? 1.2f : h.Kind == HazardKind.Parked || h.Kind == HazardKind.Traffic ? 2f : 0f;
+            float spare = h.Kind == HazardKind.Person ? 1.2f : h.Kind == HazardKind.Parked || h.Kind == HazardKind.Traffic ? 2f : 1f;
             return StopIn(room, h.Speed, v, h.What, _phase == Phase.Move ? 0f : spare);
         }
 
@@ -905,8 +985,10 @@ namespace Yesla.Driving
         {
             Hazard h = _hazard;
             if (h.Speed > 0.4f || h.Kind == HazardKind.Crossing || Time.time < _nextPass || _police) return false;
+            _blockedAt = MathF.Min(h.From + _shape.Front, Line.Length);
             if (h.Kind == HazardKind.Barrier)
             {
+                if (_blockedFor > 8f && Detour(Line.PoseAt(_blockedAt), h.What + " stays shut")) return true;
                 if (Order.Driverless && _blockedFor > 10f) { Finish(DriveEnd.Checkpoint, "a police checkpoint blocks the way"); return true; }
                 return false;
             }
@@ -948,8 +1030,14 @@ namespace Yesla.Driving
             if (v > 0.2f) return false;
             var goals = new List<ManeuverPlan.Goal>();
             for (float d = 2f; d < 16f; d += 2.5f)
-                if (h.To + d < Line.Length) goals.Add(new ManeuverPlan.Goal { Pose = Line.PoseAt(h.To + d), Extra = d * 0.05f, Tag = h.To + d });
-            if (goals.Count == 0) { _nextPass = Time.time + 3f; return false; }
+                if (h.To + d < Line.Length) goals.Add(new ManeuverPlan.Goal { Pose = Line.PoseAt(h.To + d), Y = Line.Value(Line.Y, h.To + d), Extra = d * 0.05f, Tag = h.To + d });
+            if (goals.Count == 0)
+            {
+                // It stands where the way ends: there is no road behind it, the drive ends in front of it.
+                if (Line.Done) { Once(h.What + " stands at the end of the way"); Line.Cut(_s, 0f); }
+                _nextPass = Time.time + 3f;
+                return false;
+            }
             if (h.Kind == HazardKind.Person) { Honk("before going round " + h.What); _capKmh = _profile.PersonKmh; _capUntil = Time.time + 20f; }
             else { _capKmh = 12f; _capUntil = Time.time + 20f; }
             Plan(Purpose.Pass, goals, h.Kind == HazardKind.Person ? 1.0f : 0.4f, "going round " + h.What + " after " + waited.ToString("F0") + " s" + (no.Length > 0 ? " (" + no + ")" : ""));
@@ -976,15 +1064,30 @@ namespace Yesla.Driving
             return Mathf.Clamp(MathF.Min(0f, along) + 1.6f * (here - v), -brake * 1.15f, _profile.Accel);
         }
 
-        /// <summary>The acceleration to be down to <paramref name="to"/> m/s in <paramref name="room"/> metres.</summary>
+        /// <summary>
+        /// The acceleration to be down to <paramref name="to"/> m/s in <paramref name="room"/> metres. Without
+        /// <paramref name="spare"/> metres to give, the last metre turns every small delay into a hard brake.
+        /// </summary>
         private float StopIn(float room, float to, float v, string what, float spare = 0f)
         {
+            // Like a good driver, it lets go of half the brake just before it stands: full brake down to zero is a jolt.
+            float brake = to < EaseFrom && v <= EaseFrom ? _profile.BrakeDecel * 0.5f : _profile.BrakeDecel;
             float must = room > 0f ? (v * v - to * to) / (2f * room) : float.MaxValue;
-            if (spare > 0f && v > to && must > _profile.BrakeDecel) room = MathF.Min(room + spare, (v * v - to * to) / (2f * _profile.BrakeDecel));
-            float soft = _profile.BrakeDecel * 0.85f;
+            if (spare > 0f && v > to && must > brake) room = MathF.Min(room + spare, (v * v - to * to) / (2f * brake));
+            float soft = brake * 0.85f;
+            if (to < EaseFrom && v > EaseFrom)
+            {
+                // The metres that takes, as long as what is left still does without a harder brake.
+                float ease = MathF.Min((EaseFrom * EaseFrom - to * to) / soft, room - (v * v - EaseFrom * EaseFrom) / (2f * brake));
+                if (ease > 0f) { room -= ease; to = EaseFrom; }
+            }
             if (room <= 0.05f) return v > to + 0.2f ? -MathF.Max(soft, MathF.Min(HardBrake, (v - to) * 1.6f)) : MathF.Min(-0.5f, (to - v) * 2f - 0.5f);
             float need = v > to ? (v * v - to * to) / (2f * room) : 0f;
-            float reach = (MathF.Sqrt(to * to + 2f * soft * room) - v) * 1.8f;
+            // The brake builds up over a moment, longest for a gentle profile that is still speeding up; the car rolls on meanwhile.
+            float change = MathF.Max(0f, _control.Accel + soft), build = v * change * change / (2f * _profile.Jerk * soft);
+            float reach = (MathF.Sqrt(to * to + 2f * soft * MathF.Max(0f, room - build)) - v) * 1.8f;
+            // At a crawl a few centimetres too far are nothing, a hard brake is.
+            if (v <= EaseFrom) need = MathF.Min(need, _profile.BrakeDecel);
             if (need > soft * 0.65f) reach = MathF.Min(reach, -need);
             if (need > _profile.BrakeDecel * 1.4f)
             {
@@ -1001,7 +1104,8 @@ namespace Yesla.Driving
             if (MathF.Abs(v) < 0.12f)
             {
                 // Standing: stay put for anything closer than a small step, and put the wheels right before rolling.
-                float want = Mathf.Atan(_shape.Wheelbase * bend) * Mathf.Rad2Deg;
+                // The same angle it rolls with: aiming for the bend alone, a car standing beside the way turned its wheels to and fro for good.
+                float want = _control.Aim(bend, _beside, _turned, v, t.Dir);
                 bool turn = _phase == Phase.Move && MathF.Abs(want - _control.WheelAngle) > 9f;
                 if (accel < 0.25f || turn)
                 {
@@ -1031,6 +1135,7 @@ namespace Yesla.Driving
             Vector3 here = _car.transform.position;
             _stuck = Flat(here - _stuckAt).magnitude > 12f ? 1 : _stuck + 1;
             _stuckAt = here;
+            if (_stuck > MaxStuck && _phase == Phase.Road && Detour(Line.PoseAt(MathF.Min(_s + _shape.Front, Line.Length)), "stuck")) return;
             if (_stuck > MaxStuck) { Finish(DriveEnd.Stuck, "stuck"); return; }
             float lead = t.Dir > 0 ? _shape.Front + 0.35f : -_shape.Rear - 0.35f;
             _unknown.Add((new Block(_pose.Point(lead, 0f, 0f), _pose.Forward, 0.25f, _shape.HalfWidth * 0.8f), Time.time + 25f));
@@ -1039,7 +1144,7 @@ namespace Yesla.Driving
             if (_phase == Phase.Move) { Again("wedged"); return; }
             var goals = new List<ManeuverPlan.Goal>();
             for (float d = 6f; d < 26f; d += 2.5f)
-                if (_s + d < Line.Length) goals.Add(new ManeuverPlan.Goal { Pose = Line.PoseAt(_s + d), Extra = d * 0.05f, Tag = _s + d });
+                if (_s + d < Line.Length) goals.Add(new ManeuverPlan.Goal { Pose = Line.PoseAt(_s + d), Y = Line.Value(Line.Y, _s + d), Extra = d * 0.05f, Tag = _s + d });
             if (goals.Count == 0) { Finish(Order.ParkRadius > 0f ? DriveEnd.AtKerb : DriveEnd.Arrived, "stopped just before the end of the way"); return; }
             Plan(Purpose.Join, goals, 0.35f, "wedged");
         }

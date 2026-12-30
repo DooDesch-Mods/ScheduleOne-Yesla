@@ -46,15 +46,19 @@ namespace Yesla.Driving
         {
             int cx = (int)MathF.Floor(x / Cell), cz = (int)MathF.Floor(z / Cell);
             long key = Key(x, z, y);
-            if (Cells.TryGetValue(key, out Spot spot)) return spot;
-            spot = Measure((cx + 0.5f) * Cell, (cz + 0.5f) * Cell, y);
-            Cells[key] = spot;
+            if (!Cells.TryGetValue(key, out Spot spot))
+            {
+                spot = Measure((cx + 0.5f) * Cell, (cz + 0.5f) * Cell, y);
+                Cells[key] = spot;
+            }
+            // Not kept with the cell: the same piece of a slope is out of reach from its foot and plain road from close by.
+            if (!spot.Hole && spot.Height - y > TopOfThing) { spot.Solid = true; spot.Height = y; }   // its top is no ground to a wheel
             return spot;
         }
 
         private static long Key(float x, float z, float y)
         {
-            int cx = (int)MathF.Floor(x / Cell), cz = (int)MathF.Floor(z / Cell), cy = (int)MathF.Floor((y + 100f) / 4f);
+            int cx = (int)MathF.Floor(x / Cell), cz = (int)MathF.Floor(z / Cell), cy = (int)MathF.Floor(y + 100.5f);
             return ((long)(cx + 65536) << 28) | ((long)(cz + 65536) << 8) | (uint)(cy & 255);
         }
 
@@ -76,7 +80,6 @@ namespace Yesla.Driving
                 spot.Height = best;
             }
             spot.Walk = ground.name.IndexOf("sidewalk", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (spot.Height - y > TopOfThing) { spot.Solid = true; spot.Height = y; return spot; }   // its top is no ground to a wheel
             var middle = new Vector3(x, spot.Height + (SlabFrom + SlabTo) * 0.5f, z);
             var inside = Physics.OverlapBox(middle, SlabHalf, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < inside.Length && !spot.Solid; i++) spot.Solid = Fixed(inside[i]);
@@ -97,6 +100,7 @@ namespace Yesla.Driving
         /// </summary>
         internal static bool Clear(CarShape car, Pose p, float y, float margin, List<Block> blocks, HashSet<long> except = null)
         {
+            float slope = Slope(car, p, ref y);
             float a0 = -car.Rear - margin, a1 = car.Front + margin, w = car.HalfWidth + margin;
             if (blocks != null)
                 for (int i = 0; i < blocks.Count; i++)
@@ -105,7 +109,7 @@ namespace Yesla.Driving
             float fx = p.Fx, fz = p.Fz;
             for (int i = 0; i <= na; i++)
             {
-                float a = a0 + (a1 - a0) * i / na;
+                float a = a0 + (a1 - a0) * i / na, ya = y + slope * a;
                 // The rim touches a thing first; the inside of the box only matters for something thinner than the car,
                 // which every third row still meets.
                 bool rim = i == 0 || i == na || i % 3 == 0;
@@ -113,22 +117,36 @@ namespace Yesla.Driving
                 {
                     float r = -w + 2f * w * k / nw;
                     float x = p.X + fx * a + fz * r, z = p.Z + fz * a - fx * r;
-                    if (At(x, z, y).Solid && (except == null || !except.Contains(Key(x, z, y)))) return false;
+                    if (At(x, z, ya).Solid && (except == null || !except.Contains(Key(x, z, 0f)))) return false;
                 }
             }
             return true;
+        }
+
+        /// <summary>
+        /// How steeply the car stands at <paramref name="p"/>, in metres of height per metre forward;
+        /// <paramref name="y"/> becomes the height under the rear axle.
+        /// </summary>
+        private static float Slope(CarShape car, Pose p, ref float y)
+        {
+            float half = car.Wheelbase * 0.5f;
+            Spot rear = At(p.X, p.Z, y), middle = At(p.X + p.Fx * half, p.Z + p.Fz * half, y);
+            Spot front = At(p.X + p.Fx * car.Wheelbase, p.Z + p.Fz * car.Wheelbase, middle.Height);
+            if (rear.Hole || rear.Solid || middle.Hole || front.Hole || front.Solid) return 0f;
+            y = rear.Height;
+            return (front.Height - rear.Height) / car.Wheelbase;
         }
 
         /// <summary>The solid cells under the car's outline: what it already touches where it stands.</summary>
         internal static HashSet<long> Touched(CarShape car, Pose p, float y, float margin)
         {
             var cells = new HashSet<long>();
-            float w = car.HalfWidth + margin;
+            float w = car.HalfWidth + margin, slope = Slope(car, p, ref y);
             for (float a = -car.Rear - margin; a <= car.Front + margin; a += Cell * 0.4f)
                 for (float r = -w; r <= w; r += Cell * 0.4f)
                 {
                     float x = p.X + p.Fx * a + p.Fz * r, z = p.Z + p.Fz * a - p.Fx * r;
-                    if (At(x, z, y).Solid) cells.Add(Key(x, z, y));
+                    if (At(x, z, y + slope * a).Solid) cells.Add(Key(x, z, 0f));
                 }
             return cells;
         }
@@ -139,13 +157,14 @@ namespace Yesla.Driving
         {
             var sb = new System.Text.StringBuilder();
             var names = new HashSet<string>();
+            float slope = Slope(car, p, ref y);
             for (float a = radius + car.Front; a >= -radius - car.Rear; a -= Cell)
             {
                 sb.Append((char)10);
                 for (float r = -radius - car.HalfWidth; r <= radius + car.HalfWidth; r += Cell)
                 {
                     float x = p.X + p.Fx * a + p.Fz * r, z = p.Z + p.Fz * a - p.Fx * r;
-                    Spot at = At(x, z, y);
+                    Spot at = At(x, z, y + slope * a);
                     bool under = a <= car.Front && a >= -car.Rear && MathF.Abs(r) <= car.HalfWidth;
                     sb.Append(at.Solid ? (under ? 'o' : '#') : under ? '+' : at.Hole ? '?' : at.Walk ? '~' : '.');
                     if (!at.Solid || !under) continue;

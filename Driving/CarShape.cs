@@ -1,6 +1,5 @@
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using System;
-using DooDesch.Compat;
 using Il2CppScheduleOne.Vehicles;
 
 namespace Yesla.Driving
@@ -31,7 +30,7 @@ namespace Yesla.Driving
         /// <summary>The tightest circle of the rear axle that is planned with: a little wider than full lock.</summary>
         internal readonly float MinRadius;
 
-        /// <summary>The wheels as parts of the car: the game's own list has another name in 0.4.7 than in 0.4.8.</summary>
+        /// <summary>The wheels as parts of the car.</summary>
         internal static Wheel[] WheelsOf(LandVehicle car)
         {
             var found = car.GetComponentsInChildren<Wheel>(true);
@@ -40,12 +39,9 @@ namespace Yesla.Driving
             return wheels;
         }
 
-        /// <summary>0.4.7 lists the colliders of the driven wheels, 0.4.8 the wheels.</summary>
         internal static int DrivenOf(LandVehicle car)
         {
-            object driven = GameCompat.Get<object>(car, "_driveWheels", "driveWheels");
-            if (driven is Il2CppReferenceArray<Wheel> wheels) return wheels.Length;
-            if (driven is Il2CppReferenceArray<WheelCollider> colliders) return colliders.Length;
+            if (car._driveWheels != null) return car._driveWheels.Length;
             Core.Log.Warning("[CarShape] the driven wheels of " + car.VehicleCode + " cannot be read - two are assumed.");
             return 2;
         }
@@ -122,17 +118,6 @@ namespace Yesla.Driving
             if (p == null) return false;
             var v = p.CurrentVehicle;
             return v != null && v.gameObject == car.gameObject;
-        }
-
-        /// <summary>
-        /// The container of the seated occupants' colliders, which 0.4.7 keeps outside the car's hierarchy, or null.
-        /// 0.4.8 has no such container.
-        /// </summary>
-        internal static Transform Seated(LandVehicle car)
-        {
-            if (car == null || GameCompat.Is048) return null;
-            Component c = GameCompat.Get<Component>(car, "HumanoidColliderContainer");
-            return c != null ? c.transform : null;
         }
     }
 
