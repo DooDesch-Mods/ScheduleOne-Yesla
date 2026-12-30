@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using Il2CppPathfinding;
 using Il2CppScheduleOne.Police;
@@ -136,12 +137,33 @@ namespace Yesla.Driving
         /// <summary>
         /// The game asks for several routes, one for each road near the car and the target, and drives the shortest. This
         /// is the length it compares; without the extra a way through a checkpoint beats every longer one round it.
+        /// The method is a lambda whose number changes with the game's builds, so it is found by its signature.
         /// </summary>
-        [HarmonyPatch(typeof(NavigationUtility.__c), nameof(NavigationUtility.__c._CalculatePath_b__5_3))]
+        [HarmonyPatch]
         private static class RouteLength
         {
-            private static void Postfix(PathGroup x, ref float __result)
+            private static MethodBase Find()
             {
+                foreach (MethodInfo m in AccessTools.GetDeclaredMethods(typeof(NavigationUtility.__c)))
+                {
+                    ParameterInfo[] p = m.GetParameters();
+                    if (m.ReturnType == typeof(float) && p.Length == 1 && p[0].ParameterType == typeof(PathGroup)) return m;
+                }
+                return null;
+            }
+
+            private static bool Prepare()
+            {
+                if (Find() != null) return true;
+                Core.Log.Warning("[Router] the game's route comparison was not found - a longer way round a police checkpoint may lose to the one through it.");
+                return false;
+            }
+
+            private static MethodBase TargetMethod() => Find();
+
+            private static void Postfix(PathGroup __0, ref float __result)
+            {
+                PathGroup x = __0;
                 if (Answers.Count == 0 || x == null || x.entryToExitPath == null) return;
                 IntPtr leg = x.entryToExitPath.Pointer;
                 foreach (var a in Answers)
