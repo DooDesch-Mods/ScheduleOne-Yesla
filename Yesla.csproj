@@ -49,7 +49,9 @@
     <NoWarn>$(NoWarn);MSB3277;MSB3245</NoWarn>
 
     <!-- Game 0.4.9 only: the references are the 0.4.9f5 set, and MelonLoader older than 0.7.5 gets a warning. -->
-    <WorkspaceLibPath Condition="'$(WorkspaceLibPath)' == ''">$(MSBuildThisFileDirectory)../Workspace/lib-0.4.9f5</WorkspaceLibPath>
+    <WorkspaceLibPath Condition="'$(WorkspaceLibPath)' == '' And Exists('$(MSBuildThisFileDirectory)../Workspace/lib-0.4.9f5')">$(MSBuildThisFileDirectory)../Workspace/lib-0.4.9f5</WorkspaceLibPath>
+    <!-- The public ScheduleOne-Stash has one lib folder, filled from the installed game. -->
+    <WorkspaceLibPath Condition="'$(WorkspaceLibPath)' == ''">$(MSBuildThisFileDirectory)../Workspace/lib</WorkspaceLibPath>
     <MelonLoaderMinimum>0.7.5</MelonLoaderMinimum>
     <!-- The test copy, never the real install. A build that lands in the Steam directory replaces the DLL a
          player is running, and there is no copy of what it replaced. Pass -p:ModsDirectory=... for a real
