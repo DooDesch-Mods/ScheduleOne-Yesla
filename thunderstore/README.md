@@ -8,9 +8,9 @@
 
 > 🕕 **Updates on Thunderstore:** To avoid flooding Thunderstore with small releases, I upload there at most once a day, so it can be a bit behind. If you want the newest version right away, get it from [Nexus Mods](https://www.nexusmods.com/schedule1/mods/2880) or [GitHub](https://github.com/DooDesch-Mods/ScheduleOne-Yesla/releases/latest).
 
-![Version](https://img.shields.io/badge/version-1.3.1-blue)
+![Version](https://img.shields.io/badge/version-1.3.0-blue)
 ![Game](https://img.shields.io/badge/game-Schedule%20I-purple)
-![MelonLoader](https://img.shields.io/badge/MelonLoader-0.7.3+-green)
+![MelonLoader](https://img.shields.io/badge/MelonLoader-0.7.5+-green)
 ![Status](https://img.shields.io/badge/status-beta-yellow)
 [![Discord](https://mods.doodesch.de/img/badge.svg)](https://mods.doodesch.de) [![Polyfill](https://polyfill.doomods.com/badge/yesla.svg)](https://polyfill.doomods.com/mod/yesla)
 
@@ -91,7 +91,6 @@ the owner, and a client's own car drives on the client.
 ## Known issues
 
 - The car still brakes hard when somebody steps right in front of it.
-- Co-op was tested with two players on one PC, not yet over Steam.
 
 ## Uninstalling
 
@@ -106,7 +105,7 @@ code. Sell or leave the car before you remove the mod.
 
 ## Requirements
 
-- [MelonLoader](https://melonwiki.xyz/) 0.7.3 or newer
+- [MelonLoader](https://melonwiki.xyz/) 0.7.5 or newer
 - [S1API](https://thunderstore.io/c/schedule-i/p/ifBars/S1API_Forked/) 3.3.0 or newer
 - [Chassis](https://thunderstore.io/c/schedule-i/p/DooDesch/Chassis/) 1.16.2 or newer
 - [Sideload](https://thunderstore.io/c/schedule-i/p/DooDesch/Sideload/) 1.38.5 or newer for the phone app

@@ -1,37 +1,5 @@
 # Changelog
 
-## [1.3.1] - 2026-12-30
-
-### Changed
-
-- Ready for game update 0.4.9. Older game versions need Yesla 1.3.0.
-- Needs Chassis 1.16.2 and S1API 3.3.0. Polyfill is no longer needed.
-- The mod builds without the author's private workspace: `dotnet build -c Release`, with the game and its mods installed.
-
-### Fixed
-
-- The dealer sells the Yesla again on game update 0.4.9, under its own name.
-- Mad Max no longer swings wide in fast bends and into lamp posts.
-- The car stops smoothly at red lights, crossings and checkpoints instead of braking hard over the last metre.
-- The car lets go of half the brake just before it stands, so a stop no longer ends with a jolt.
-- The car knows the pedestrian crossings again on game update 0.4.9 and stops for people on them.
-- People who step onto the road are seen earlier at higher speeds.
-- A light that turns red right in front of the car no longer makes it brake hard on the line.
-- The car watches the traffic lights while it pulls out or goes round something, also when it stands at an angle to the road. Before, a drive that began just before a red light went through it.
-- The car starts to brake for a stop early enough to stand before the line, also when it is still speeding up. Chill could end up over it.
-- A car that has to stop while it pulls out of a tight spot sets off again instead of standing there for good.
-- The car takes another road when a police checkpoint or something else blocks its way, also when that happens during the drive.
-- The car no longer gets stuck on ramps and slopes.
-- The nose of the car no longer digs into the ground at the end of the north bridge and holds the car there.
-- The car no longer waits forever behind a parked car that stands at the end of its way.
-- The way into a parking spot takes the cars around the spot into account, also when it is planned from further away.
-- The nose of the car stays clear of lamp posts and bollards, in gentle bends as well.
-- The headlights no longer blink when the car honks at somebody during a drive.
-- The visualisation no longer shows a bridge's deck and pillars as a box across the road.
-- In first person you no longer see your own body without a head when you look back.
-- Sentry Mode and your own licence plate are still there after you save and load. The game deleted the file they are kept in.
-- In co-op, a player who joins while the host is still busy gets the car records after all.
-
 ## [1.3.0] - 2026-12-24
 
 ### Added
