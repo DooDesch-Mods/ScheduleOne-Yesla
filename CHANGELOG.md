@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.3.1] - 2026-12-30
+
+### Changed
+
+- Runs on game 0.4.9. Older game versions stay on Yesla 1.3.0.
+- Needs MelonLoader 0.7.5, S1API 3.3.0 and Chassis 1.16.2. Polyfill is no longer needed.
+- Thanks to J1gno, who wrote this update.
+
+### Fixed
+
+- The dealer sells the Yesla again on game 0.4.9, under its own name.
+- Traffic lights count while the car pulls out, and stops are softer.
+- The car sees pedestrian crossings again and stops for people on them.
+- It takes another road when a police checkpoint or something else blocks the way.
+- The car could get stuck on ramps, at the north bridge, or behind a parked car at the end of its way.
+- The nose stays clear of lamp posts and bollards, also in fast bends with Mad Max.
+- Sentry Mode and your own licence plate are still there after you save and load.
+- In co-op, a player who joins while the host is busy gets the car records after all.
+
 ## [1.3.0] - 2026-12-24
 
 ### Added
