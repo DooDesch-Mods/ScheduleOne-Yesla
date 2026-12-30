@@ -45,13 +45,12 @@
          pinning them by hand is how they drift out of Version.
          Rules: Workspace/docs/RELEASE-PROCESS.md, section "Versioning". -->
     <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
-    <!-- The author's shared Workspace repo is private. Without it the build takes everything from the installed game,
-         which needs MelonLoader, S1API and Chassis in place. Pass -p:GameDir=... for another folder. -->
-    <GameDir Condition="'$(GameDir)' == ''">C:/Program Files (x86)/Steam/steamapps/common/Schedule I</GameDir>
     <!-- Suppress MSB3277/MSB3245 noise from il2cpp interop transitive refs -->
     <NoWarn>$(NoWarn);MSB3277;MSB3245</NoWarn>
 
-    <WorkspaceLibPath Condition="'$(WorkspaceLibPath)' == ''">$(MSBuildThisFileDirectory)../Workspace/lib</WorkspaceLibPath>
+    <!-- Game 0.4.9 only: the references are the 0.4.9f5 set, and MelonLoader older than 0.7.5 gets a warning. -->
+    <WorkspaceLibPath Condition="'$(WorkspaceLibPath)' == ''">$(MSBuildThisFileDirectory)../Workspace/lib-0.4.9f5</WorkspaceLibPath>
+    <MelonLoaderMinimum>0.7.5</MelonLoaderMinimum>
     <!-- The test copy, never the real install. A build that lands in the Steam directory replaces the DLL a
          player is running, and there is no copy of what it replaced. Pass -p:ModsDirectory=... for a real
          beta test, deliberately. -->
@@ -69,14 +68,6 @@
   <PropertyGroup>
     <GameManagedPath>$(WorkspaceLibPath)/$(Backend)/game</GameManagedPath>
     <MelonLoaderPath>$(WorkspaceLibPath)/$(Backend)/melonloader</MelonLoaderPath>
-    <S1ApiPath>$(WorkspaceLibPath)/$(Backend)/s1api</S1ApiPath>
-    <ChassisPath>$(WorkspaceLibPath)/$(Backend)/chassis</ChassisPath>
-  </PropertyGroup>
-  <PropertyGroup Condition="!Exists('$(WorkspaceLibPath)')">
-    <GameManagedPath>$(GameDir)/MelonLoader/Il2CppAssemblies</GameManagedPath>
-    <MelonLoaderPath>$(GameDir)/MelonLoader/net6</MelonLoaderPath>
-    <S1ApiPath>$(GameDir)/Mods</S1ApiPath>
-    <ChassisPath>$(GameDir)/Mods</ChassisPath>
   </PropertyGroup>
 
   <!-- Backend-specific GlobalUsings: keep only the active backend's file -->
@@ -86,6 +77,8 @@
   </ItemGroup>
 
   <!-- Mod loader references (both backends) -->
+  <!-- Shared gettext-style localization (DooDesch.Localization.L10n); after the Workspace Remove above. -->
+  <Import Project="$(WorkspaceLibPath)/../build/L10n.props" Condition="Exists('$(WorkspaceLibPath)/../build/L10n.props')" />
   <ItemGroup>
     <Reference Include="MelonLoader">
       <HintPath>$(MelonLoaderPath)/MelonLoader.dll</HintPath>
@@ -124,13 +117,14 @@
       <Private>false</Private>
     </Reference>
     <Reference Include="S1API.Il2Cpp.MelonLoader">
-      <HintPath>$(S1ApiPath)/S1API.Il2Cpp.MelonLoader.dll</HintPath>
+      <HintPath>$(WorkspaceLibPath)/il2cpp/s1api/S1API.Il2Cpp.MelonLoader.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(GameManagedPath)/UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- TerrainCollider: the self-driving car's body ignores the terrain. -->
     <Reference Include="UnityEngine.TerrainPhysicsModule">
       <HintPath>$(GameManagedPath)/UnityEngine.TerrainPhysicsModule.dll</HintPath>
       <Private>false</Private>
@@ -190,7 +184,7 @@
       <HintPath>$(GameManagedPath)/UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <!-- The game's language, and LocalizedString in overloads of game methods the code calls. -->
+    <!-- The car's name is an entry in the game's string table, and LocalizedString appears in overloads of game methods. -->
     <Reference Include="Unity.Localization">
       <HintPath>$(GameManagedPath)/Unity.Localization.dll</HintPath>
       <Private>false</Private>
@@ -218,7 +212,7 @@
   </ItemGroup>
   <ItemGroup Condition="!Exists('$(ChassisProject)')">
     <Reference Include="Chassis">
-      <HintPath>$(ChassisPath)/Chassis.dll</HintPath>
+      <HintPath>$(WorkspaceLibPath)/$(Backend)/chassis/Chassis.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
@@ -232,7 +226,13 @@
 
   <!-- Sideload is never referenced: the phone app talks to it through the single-file shim, which finds the host by
        reflection and turns every call into a no-op when Sideload is not installed. -->
-  <!-- Compat/Sideload.cs is an unchanged copy of Sideload.Api/Sideload.cs from Sideload 1.38.5. -->
+  <PropertyGroup>
+    <SideloadShimPath Condition="Exists('$(MSBuildThisFileDirectory)../Sideload/Sideload.Api/Sideload.cs')">$(MSBuildThisFileDirectory)../Sideload/Sideload.Api/Sideload.cs</SideloadShimPath>
+    <SideloadShimPath Condition="'$(SideloadShimPath)' == '' And Exists('$(WorkspaceLibPath)/../lib/sideload-api/Sideload.cs')">$(WorkspaceLibPath)/../lib/sideload-api/Sideload.cs</SideloadShimPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Condition="'$(SideloadShimPath)' != ''" Include="$(SideloadShimPath)" Link="Sideload.Api.cs" />
+  </ItemGroup>
 
   <!-- The phone app. The LogicalName prefix is the bundle prefix Phone/YeslaApp.cs registers. -->
   <ItemGroup>
@@ -241,10 +241,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Assets/yesla/Localization/*.json">
       <LogicalName>Yesla.Assets.yesla.Localization.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
-    <!-- Text for the car and its display, read by Compat/L10n.cs. -->
-    <EmbeddedResource Include="Localization/*.json">
-      <LogicalName>Yesla.Localization.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
     <!-- Horn, lock chirp and pedestrian warning: 16-bit mono PCM, read by Vehicle/Clips.cs. -->
     <EmbeddedResource Include="Assets/sounds/*.pcm">
@@ -269,15 +265,6 @@
       <LogicalName>Yesla.Assets.yesla.glb</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
-
-  <!-- What ModVersion.props generates when the Workspace repo is there. -->
-  <Target Name="WriteModVersion" BeforeTargets="CoreCompile" Condition="!Exists('$(MSBuildThisFileDirectory)../Workspace/build/ModVersion.props') And !Exists('$(MSBuildThisFileDirectory)Workspace/build/ModVersion.props')">
-    <WriteLinesToFile File="$(IntermediateOutputPath)ModVersion.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
-                      Lines="namespace DooDesch { internal static class ModVersion { internal const string Current = &quot;$(Version)&quot;%3B } }" />
-    <ItemGroup>
-      <Compile Include="$(IntermediateOutputPath)ModVersion.g.cs" />
-    </ItemGroup>
-  </Target>
 
   <Target Name="PostBuild" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT'">
     <Exec Condition="Exists('$(ModsDirectory)')"
