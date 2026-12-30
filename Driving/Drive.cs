@@ -564,9 +564,10 @@ namespace Yesla.Driving
             {
                 float at = Line.Project(_pose, _s, 5f, 40f, out float beside, out float turned);
                 string why = null;
-                // A car that stands across reaches the line with a front corner, and less far ahead than a straight one.
+                // A car that stands across reaches less far ahead, with a front corner. It is not past the line yet where a
+                // straight one would be, but its nose swings forward as it comes round, so it stops for the full length.
                 float ahead = _shape.Front * MathF.Cos(turned) + _shape.HalfWidth * MathF.Abs(MathF.Sin(turned));
-                if (MathF.Abs(beside) < 4f && MathF.Abs(turned) < 1.5f) accel = MathF.Min(accel, Lights(at + ahead - _shape.Front, v, ref why));
+                if (MathF.Abs(beside) < 4f && MathF.Abs(turned) < 1.5f) accel = MathF.Min(accel, Lights(at, v, ref why, MathF.Max(0f, _shape.Front - ahead)));
                 if (why != null)
                 {
                     Say(why);
@@ -753,8 +754,9 @@ namespace Yesla.Driving
 
         private static string Name(Hazard h) => h.Kind == HazardKind.Crossing ? "cross traffic: " + h.What : h.Kind == HazardKind.Person ? "somebody in the way: " + h.What : "behind " + h.What;
 
-        /// <summary>The strictest traffic light line ahead of the car at <paramref name="s"/> on its line.</summary>
-        private float Lights(float s, float v, ref string why)
+        /// <summary>The strictest traffic light line ahead of the car at <paramref name="s"/> on its line, whose nose is
+        /// <paramref name="shorter"/> metres less far ahead than a straight car's.</summary>
+        private float Lights(float s, float v, ref string why, float shorter = 0f)
         {
             float best = float.MaxValue;
             foreach (DriveLine.StopLine l in Line.Lights)
@@ -762,9 +764,9 @@ namespace Yesla.Driving
                 float d = Line.Driven(l.S) - _shape.Front - LightGap - s;
                 // A car that was stopping and came to stand a little over the line waits there, it is not in the junction yet.
                 bool stopping = _runs.TryGetValue(l, out bool may) && !may;
-                if (d < (stopping ? -2.5f : -1.4f))
+                if (d + shorter < (stopping ? -2.5f : -1.4f))
                 {
-                    if (!stopping || d < -4f || v < 0.5f || l.Light == null || !l.Light.activeInHierarchy) continue;
+                    if (!stopping || d + shorter < -4f || v < 0.5f || l.Light == null || !l.Light.activeInHierarchy) continue;
                     _runs[l] = true;
                     Core.Log.Warning("[Driver] over a red light's line at " + (v * 3.6f).ToString("F0") + " km/h.");
                     continue;
@@ -784,7 +786,7 @@ namespace Yesla.Driving
                 if (!seen)
                 {
                     // Over the line already on green, it clears the junction.
-                    _runs[l] = runs = changed && d < -LightGap && v > 1f || v > 4f && need > MathF.Max(LateBrake, _profile.BrakeDecel);
+                    _runs[l] = runs = changed && d + shorter < -LightGap && v > 1f || v > 4f && need > MathF.Max(LateBrake, _profile.BrakeDecel);
                     if (runs) { Core.Log.Msg("[Driver] the light changed " + d.ToString("F0") + " m ahead at " + (v * 3.6f).ToString("F0") + " km/h - too late to stop."); continue; }
                 }
                 if (_profile.RunsRed)
