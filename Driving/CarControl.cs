@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Il2CppScheduleOne.Vehicles;
 
 namespace Yesla.Driving
@@ -32,6 +33,8 @@ namespace Yesla.Driving
         private float _accel, _ask, _jerk, _run, _extra = Rolling, _angle;
         private bool _running, _hold;
         private int _pedal, _dir;
+        private readonly List<Collider> _body = new List<Collider>();
+        private bool _clears;
 
         internal CarControl(CarShape shape) { _shape = shape; }
 
@@ -45,11 +48,27 @@ namespace Yesla.Driving
             car.overrideControls = true;
             car.OverrideMaxSteerAngle(CarShape.Lock);
             _angle = Mathf.Clamp(car.CurrentSteerAngle, -CarShape.Lock, CarShape.Lock);
+            // Only the car's own layer: a passenger sits in it too, and must not fall through the ground after getting out.
+            foreach (Collider c in car.GetComponentsInChildren<Collider>())
+                if (!c.isTrigger && c.gameObject.layer == car.gameObject.layer && c.TryCast<WheelCollider>() == null) _body.Add(c);
         }
 
-        internal static void Release(LandVehicle car)
+        /// <summary>
+        /// The wheels carry the car, and its low nose may pass through a rise in the terrain: at the end of the north
+        /// bridge it dug in and held the car. A car that tips over needs the ground under its body again.
+        /// </summary>
+        private void Clear(bool on)
+        {
+            if (on == _clears) return;
+            _clears = on;
+            foreach (TerrainCollider ground in UnityEngine.Object.FindObjectsOfType<TerrainCollider>())
+                foreach (Collider c in _body) if (c != null) Physics.IgnoreCollision(c, ground, on);
+        }
+
+        internal void Release(LandVehicle car)
         {
             if (car == null) return;
+            Clear(false);
             car.throttleOverride = 0f;
             car.steerOverride = 0f;
             car.ResetMaxSteerAngle();
@@ -108,6 +127,7 @@ namespace Yesla.Driving
         internal void Step(LandVehicle car, float dt)
         {
             Rigidbody rb = car.Rb;
+            Clear(car.transform.up.y > 0.8f);
             if (_dir == 0 || rb == null || rb.isKinematic) { _running = false; return; }
             if (_hold) { _running = false; Slow(rb, 6f * dt); return; }
             Vector3 f = car.transform.forward;

@@ -247,7 +247,7 @@ namespace Yesla.Driving
             _asking = false;
             if (_car == null) return;
             StopAgent();
-            CarControl.Release(_car);
+            _control?.Release(_car);
         }
 
         private void StopAgent()

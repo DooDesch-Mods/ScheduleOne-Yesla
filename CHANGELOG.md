@@ -22,6 +22,7 @@
 - A car that has to stop while it pulls out of a tight spot sets off again instead of standing there for good.
 - The car takes another road when a police checkpoint or something else blocks its way, also when that happens during the drive.
 - The car no longer gets stuck on ramps and slopes.
+- The nose of the car no longer digs into the ground at the end of the north bridge and holds the car there.
 - The car no longer waits forever behind a parked car that stands at the end of its way.
 - The way into a parking spot takes the cars around the spot into account, also when it is planned from further away.
 - The nose of the car stays clear of lamp posts and bollards, in gentle bends as well.
